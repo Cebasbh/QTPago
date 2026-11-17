@@ -1,26 +1,54 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/*
+ * Tema oscuro de QTPago. Los componentes usan tokens semánticos
+ * (fondo, superficie, borde, texto, tenue…) en lugar de colores fijos.
+ */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  --color-fondo: #09090b;
+  --color-superficie: #111113;
+  --color-superficie-2: #18181b;
+  --color-superficie-3: #232327;
+  --color-borde: #232327;
+  --color-borde-2: #34343a;
+  --color-texto: #fafafa;
+  --color-texto-2: #d4d4d8;
+  --color-tenue: #a1a1aa;
+  --color-apagado: #71717a;
+
+  /* Acento esmeralda */
+  --color-marca-50: #052e22;
+  --color-marca-100: #0b4a37;
+  --color-marca-500: #34d399;
+  --color-marca-600: #34d399;
+  --color-marca-700: #10b981;
+  --color-marca-800: #059669;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Campos de formulario */
+.campo {
+  @apply block w-full rounded-xl border border-borde-2 bg-superficie-2 px-3 py-2.5 text-base text-texto
+    placeholder:text-apagado focus:border-marca-700 focus:ring-2 focus:ring-marca-700/25 focus:outline-none
+    disabled:bg-superficie disabled:text-apagado;
+}
+
+select.campo option {
+  background: var(--color-superficie-2);
 }
