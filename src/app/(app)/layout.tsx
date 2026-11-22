@@ -31,7 +31,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
           <p className="truncate text-sm font-medium text-texto-2">{nombre}</p>
           <p className="truncate text-xs text-apagado">{email}</p>
           <form action={cerrarSesion}>
-            <button type="submit" className="mt-3 flex items-center gap-2 text-xs font-medium text-tenue hover:text-red-400">
+            {/* Área táctil de 44 px (PA-7) */}
+            <button type="submit" className="-mx-2 mt-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-xs font-medium text-tenue hover:bg-superficie-2 hover:text-red-400">
               <LogOut className="size-3.5" aria-hidden /> Cerrar sesión
             </button>
           </form>
@@ -42,7 +43,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
       <div className="sticky top-0 z-10 border-b border-borde bg-fondo/85 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
         <div className="flex items-center justify-between px-4 pt-2.5">
           <Logo />
-          <Link href="/ajustes" aria-label="Ajustes" className="rounded-full p-2 text-tenue hover:bg-superficie-2">
+          {/* 44 × 44 px de área táctil (PA-7) sin cambiar el alto de la cabecera: el margen negativo compensa el relleno */}
+          <Link href="/ajustes" aria-label="Ajustes" className="-m-1 rounded-full p-3 text-tenue hover:bg-superficie-2">
             <Settings className="size-5" />
           </Link>
         </div>

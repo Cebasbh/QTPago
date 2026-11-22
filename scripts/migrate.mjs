@@ -1,5 +1,5 @@
 // Aplica en orden las migraciones de supabase/migrations que aún no se aplicaron.
-// Uso: npm run db:migrate   (requiere DATABASE_URL en .env.local, Session pooler)
+// Uso: npm run db:migrate   (requiere DATABASE_URL en .env.local o .env, Session pooler)
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,11 +7,13 @@ import dotenv from "dotenv";
 import pg from "pg";
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Igual que Next: .env.local tiene prioridad sobre .env.
 dotenv.config({ path: path.join(raiz, ".env.local"), quiet: true });
+dotenv.config({ path: path.join(raiz, ".env"), quiet: true });
 
 const url = process.env.DATABASE_URL;
 if (!url) {
-  console.error("Falta DATABASE_URL en .env.local (Supabase > Connect > Direct > Session pooler).");
+  console.error("Falta DATABASE_URL en .env.local o .env (Supabase > Connect > Direct > Session pooler).");
   process.exit(1);
 }
 

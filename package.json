@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "node scripts/migrate.mjs",
-    "test:db": "node supabase/tests/bd.test.mjs"
+    "test:db": "node supabase/tests/bd.test.mjs",
+    "test:hu01": "node e2e/hu01/caja-negra-http.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -42,7 +42,7 @@ export default async function PaginaAjustes() {
         </div>
       </Tarjeta>
       <form action={cerrarSesion} className="mt-6">
-        <BotonEnviar variante="peligro" className="w-full" pendiente="Cerrando…">
+        <BotonEnviar variante="peligro" className="w-full min-h-11" pendiente="Cerrando…">
           <LogOut className="size-4" /> Cerrar sesión
         </BotonEnviar>
       </form>

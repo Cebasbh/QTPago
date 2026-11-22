@@ -112,6 +112,21 @@ await como(U2, async () => {
   ok((await q(`select generar_gastos_fijos('2027-03') n`))[0].n === 0, "RPC de U2 no genera gastos de U1");
 });
 
+// HU01 · Perfiles: nadie lee, cambia, crea ni borra perfiles ajenos; anon no ve ninguno
+await db.exec("set role anon");
+try {
+  ok((await q("select count(*)::int n from perfiles"))[0].n === 0, "anon no ve perfiles");
+} finally {
+  await db.exec("reset role");
+}
+await como(U2, async () => {
+  ok((await db.query("update perfiles set nombres = 'Intruso' where id = $1", [U1])).affectedRows === 0, "U2 no puede modificar el perfil de U1");
+  ok((await db.query("delete from perfiles where id = $1", [U1])).affectedRows === 0, "U2 no puede borrar el perfil de U1");
+  const err = await falla(() => q("insert into perfiles (id, nombres) values ($1, 'Intruso')", ["33333333-3333-3333-3333-333333333333"]));
+  ok(err === "42501", `RLS impide crear perfiles a mano (code ${err})`);
+});
+ok((await q("select nombres from perfiles where id = $1", [U1]))[0].nombres === "Ana", "el perfil de U1 sigue intacto");
+
 // Cron (sin usuario): procesa a todos
 ok((await q(`select generar_gastos_fijos('2027-03') n`))[0].n === 2, "llamada de sistema (cron) genera para todos");
 ok((await q(`select hoy_lima() is not null ok`))[0].ok, "hoy_lima() funciona");
