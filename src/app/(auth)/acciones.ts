@@ -2,23 +2,16 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { errorClaveNueva, errorCorreo, normalizarCorreo } from "@/lib/credenciales";
+import { mensajeAuth, type ErrorAuth } from "@/lib/mensajes-auth";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import type { EstadoAccion } from "@/lib/tipos";
 import { ErrorValidacion, texto } from "@/lib/validacion";
 
-const RE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function traducirAuth(mensaje: string): string {
-  console.warn("[auth]", mensaje);
-  const m = mensaje.toLowerCase();
-  if (m.includes("invalid login credentials")) return "Correo o contraseña incorrectos.";
-  if (m.includes("email not confirmed")) return "Debes confirmar tu correo antes de iniciar sesión.";
-  if (m.includes("already registered") || m.includes("already been registered")) return "Ya existe una cuenta con ese correo.";
-  if (m.includes("rate limit")) return "Demasiados intentos. Espera unos minutos e intenta de nuevo.";
-  if (m.includes("password")) return "La contraseña no cumple los requisitos de seguridad.";
-  if (m.includes("signups") && m.includes("disabled")) return "El registro de nuevas cuentas está deshabilitado por ahora.";
-  if (m.includes("email") && m.includes("invalid")) return "Ese correo no es válido. Usa una dirección real.";
-  return "No se pudo completar la operación. Intenta nuevamente.";
+/** Registra el error del proveedor (código y texto, sin datos del usuario) y devuelve el mensaje para la pantalla. */
+function traducirAuth(error: ErrorAuth): string {
+  console.warn("[auth]", error.code ?? "sin-codigo", error.message);
+  return mensajeAuth(error);
 }
 
 /** Devuelve lo escrito (sin contraseñas) para no vaciar el formulario al fallar. */
@@ -27,14 +20,16 @@ function valoresDe(fd: FormData, campos: string[]) {
 }
 
 export async function iniciarSesion(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
-  const correo = String(fd.get("correo") ?? "").trim().toLowerCase();
+  const correo = normalizarCorreo(fd.get("correo"));
   const clave = String(fd.get("clave") ?? "");
   const valores = valoresDe(fd, ["correo"]);
-  if (!RE_CORREO.test(correo) || !clave) return { error: "Ingresa tu correo y contraseña.", valores };
+  if (!correo || !clave) return { error: "Ingresa tu correo y contraseña.", valores };
+  const errCorreo = errorCorreo(correo);
+  if (errCorreo) return { error: errCorreo, valores };
 
   const supabase = await crearClienteServidor();
   const { error } = await supabase.auth.signInWithPassword({ email: correo, password: clave });
-  if (error) return { error: traducirAuth(error.message), valores };
+  if (error) return { error: traducirAuth(error), valores };
   redirect("/");
 }
 
@@ -47,12 +42,12 @@ export async function registrarse(_: EstadoAccion, fd: FormData): Promise<Estado
   } catch (e) {
     return { error: e instanceof ErrorValidacion ? e.message : "Datos inválidos.", valores };
   }
-  const correo = String(fd.get("correo") ?? "").trim().toLowerCase();
+  const correo = normalizarCorreo(fd.get("correo"));
+  const errCorreo = errorCorreo(correo);
+  if (errCorreo) return { error: errCorreo, valores };
   const clave = String(fd.get("clave") ?? "");
-  const clave2 = String(fd.get("clave2") ?? "");
-  if (!RE_CORREO.test(correo)) return { error: "Ingresa un correo válido.", valores };
-  if (clave.length < 8) return { error: "La contraseña debe tener al menos 8 caracteres.", valores };
-  if (clave !== clave2) return { error: "Las contraseñas no coinciden.", valores };
+  const errClave = errorClaveNueva(clave, String(fd.get("clave2") ?? ""));
+  if (errClave) return { error: errClave, valores };
 
   const origen = (await headers()).get("origin") ?? "";
   const supabase = await crearClienteServidor();
@@ -61,13 +56,15 @@ export async function registrarse(_: EstadoAccion, fd: FormData): Promise<Estado
     password: clave,
     options: { data: { nombres, apellidos }, emailRedirectTo: `${origen}/auth/confirm` },
   });
-  if (error) return { error: traducirAuth(error.message), valores };
+  if (error) return { error: traducirAuth(error), valores };
   if (data.session) redirect("/");
   return { ok: "Te enviamos un correo para confirmar tu cuenta. Ábrelo y luego inicia sesión." };
 }
 
 export async function cerrarSesion() {
   const supabase = await crearClienteServidor();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+  // Si Supabase no responde, al menos se cierra la sesión de este dispositivo (se borran las cookies).
+  if (error) await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

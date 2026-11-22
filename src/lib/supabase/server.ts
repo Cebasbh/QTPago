@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { OPCIONES_COOKIE_SESION } from "./cookies";
 
 /** Con QTPAGO_TIMING=1 cada llamada a Supabase se registra: [inicio relativo] duración método ruta. */
 function fetchMedido(): typeof fetch | undefined {
@@ -26,6 +27,7 @@ export async function crearClienteServidor() {
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       global: { fetch: fetchMedido() },
+      cookieOptions: OPCIONES_COOKIE_SESION,
       cookies: {
         getAll: () => almacen.getAll(),
         setAll(lista) {

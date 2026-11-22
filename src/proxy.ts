@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hoyLima } from "@/lib/fechas";
+import { OPCIONES_COOKIE_SESION } from "@/lib/supabase/cookies";
 
 const RUTAS_PUBLICAS = ["/login", "/registro", "/auth"];
 
@@ -14,6 +15,7 @@ export async function proxy(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      cookieOptions: OPCIONES_COOKIE_SESION,
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll(lista, headers) {
