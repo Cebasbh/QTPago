@@ -15,7 +15,7 @@ export default async function PaginaConfigTarjetas() {
         titulo="Tarjetas de crédito"
         volver="/ajustes"
         accion={
-          <EnlaceBoton href="/ajustes/tarjetas/nueva" className="px-3 py-2">
+          <EnlaceBoton href="/ajustes/tarjetas/nueva" className="min-h-11 px-3 py-2">
             <Plus className="size-4" /> Nueva
           </EnlaceBoton>
         }

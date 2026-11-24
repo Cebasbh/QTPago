@@ -21,7 +21,7 @@ export default async function PaginaEditarTarjeta({ params }: { params: Promise<
       <form action={alternarTarjeta}>
         <input type="hidden" name="id" value={tarjeta.id} />
         <input type="hidden" name="activo" value={String(!tarjeta.activo)} />
-        <BotonEnviar variante={tarjeta.activo ? "peligro" : "secundario"} className="w-full" pendiente="…">
+        <BotonEnviar variante={tarjeta.activo ? "peligro" : "secundario"} className="w-full min-h-11" pendiente="…">
           {tarjeta.activo ? "Desactivar tarjeta" : "Reactivar tarjeta"}
         </BotonEnviar>
       </form>

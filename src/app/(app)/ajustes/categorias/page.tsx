@@ -14,7 +14,7 @@ function Lista({ categorias }: { categorias: Categoria[] }) {
       {categorias.map((c) => (
         <li key={c.id} className="py-2">
           <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-2">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2">
               <Punto color={c.color} />
               <span className={c.activo ? "flex-1" : "flex-1 text-apagado line-through"}>{c.nombre}</span>
               <span className="text-xs text-marca-700 group-open:hidden">Editar</span>
@@ -24,7 +24,7 @@ function Lista({ categorias }: { categorias: Categoria[] }) {
               <form action={alternarCategoria}>
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="activo" value={String(!c.activo)} />
-                <BotonEnviar variante={c.activo ? "peligro" : "secundario"} className="w-full" pendiente="…">
+                <BotonEnviar variante={c.activo ? "peligro" : "secundario"} className="w-full min-h-11" pendiente="…">
                   {c.activo ? "Desactivar" : "Reactivar"}
                 </BotonEnviar>
               </form>
