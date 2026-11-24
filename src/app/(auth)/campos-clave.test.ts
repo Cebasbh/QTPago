@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { CampoClave } from "./campos-clave";
+import { CampoClave, ClavesRegistro } from "./campos-clave";
 import { FormLogin, FormRegistro } from "./formularios";
 
 // Campos de contraseña: se prueban por el HTML que pintan. Lo que pasa al hacer clic o al
@@ -47,5 +47,28 @@ describe("botón para mostrar u ocultar la contraseña", () => {
   it("el login no exige 15 caracteres: las cuentas creadas antes de la política siguen entrando", () => {
     expect(campo(login(), "clave")).not.toMatch(/minlength/i);
     for (const id of ["clave", "clave2"]) expect(campo(registro(), id)).toMatch(/minlength="15"/i);
+  });
+});
+
+describe("requisitos de la contraseña a la vista en el registro", () => {
+  it("antes de escribir muestra el mínimo pendiente, con el contador en 0", () => {
+    const html = renderToStaticMarkup(createElement(ClavesRegistro));
+    expect(html).toContain("Pendiente: </span>Al menos 15 caracteres");
+    expect(html).toMatch(/\(0\/15\)/);
+    expect(html).toContain("Las contraseñas muy usadas se rechazan al crear la cuenta.");
+    expect(html).not.toContain("Las contraseñas coinciden");
+    expect(html).not.toContain("Las contraseñas no coinciden");
+  });
+
+  it("cada campo anuncia su requisito al lector de pantalla", () => {
+    const html = registro();
+    expect(campo(html, "clave")).toMatch(/aria-describedby="requisitos-clave"/);
+    expect(campo(html, "clave2")).toMatch(/aria-describedby="coincidencia-clave"/);
+    expect(html).toMatch(/<ul\b[^>]*id="requisitos-clave"/);
+    expect(html).toMatch(/<p\b[^>]*id="coincidencia-clave"[^>]*role="status"|<p\b[^>]*role="status"[^>]*id="coincidencia-clave"/);
+  });
+
+  it("el login no muestra los requisitos: solo se piden al crear la contraseña", () => {
+    expect(login()).not.toContain("requisitos-clave");
   });
 });

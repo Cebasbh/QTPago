@@ -6,7 +6,7 @@ import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo } from "@/components/ui";
 import type { EstadoAccion } from "@/lib/tipos";
 import { iniciarSesion, registrarse } from "./acciones";
-import { CampoClave } from "./campos-clave";
+import { CampoClave, ClavesRegistro } from "./campos-clave";
 
 /** Área táctil de 44 px en los botones de la HU01 (PA-7: WCAG 2.5.5 y guía de Apple). */
 const BOTON_TACTIL = "w-full min-h-11";
@@ -76,11 +76,7 @@ export function FormRegistro() {
       <Campo etiqueta="Correo" htmlFor="correo">
         <input id="correo" name="correo" type="email" autoComplete="email" required maxLength={254} defaultValue={estado?.valores?.correo} className="campo" />
       </Campo>
-      <div className="space-y-1">
-        <CampoClave id="clave" etiqueta="Contraseña" autoComplete="new-password" minLength={15} descripcion="ayuda-clave" />
-        <p id="ayuda-clave" className="text-xs text-tenue">Mínimo 15 caracteres. Una frase que recuerdes sirve.</p>
-      </div>
-      <CampoClave id="clave2" etiqueta="Repite la contraseña" autoComplete="new-password" minLength={15} />
+      <ClavesRegistro />
       <BotonEnviar className={BOTON_TACTIL} pendiente="Creando cuenta…">Crear cuenta</BotonEnviar>
       <p className="text-center text-sm text-tenue">
         ¿Ya tienes cuenta?{" "}

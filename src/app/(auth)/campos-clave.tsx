@@ -1,9 +1,10 @@
 "use client";
 
-import { Eye, EyeOff } from "lucide-react";
+import { Check, Circle, Eye, EyeOff, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Campo } from "@/components/ui";
+import { MAX_CLAVE_BYTES, MIN_CLAVE, requisitosClave } from "@/lib/politica-clave";
 
 interface PropsCampoClave {
   /** Se usa también como name: las acciones leen "clave" y "clave2". */
@@ -71,5 +72,72 @@ export function CampoClave({ id, etiqueta, autoComplete, minLength, descripcion,
         </button>
       </div>
     </Campo>
+  );
+}
+
+type EstadoRequisito = "cumple" | "pendiente" | "falla";
+
+const iconoRequisito = {
+  cumple: <Check aria-hidden="true" className="size-3.5 shrink-0 text-marca-500" />,
+  pendiente: <Circle aria-hidden="true" className="size-3.5 shrink-0" />,
+  falla: <X aria-hidden="true" className="size-3.5 shrink-0 text-red-400" />,
+};
+const prefijoLector = { cumple: "Cumplido: ", pendiente: "Pendiente: ", falla: "No cumple: " };
+
+function Requisito({ estado, children }: { estado: EstadoRequisito; children: React.ReactNode }) {
+  return (
+    <li data-estado={estado} className={`flex items-center gap-1.5 ${estado === "cumple" ? "text-texto-2" : estado === "falla" ? "text-red-400" : "text-tenue"}`}>
+      {iconoRequisito[estado]}
+      <span>
+        <span className="sr-only">{prefijoLector[estado]}</span>
+        {children}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Contraseña y repetición del registro con los requisitos a la vista mientras se escribe.
+ * Usa las mismas reglas que el servidor (politica-clave.ts). Las contraseñas comunes se revisan al enviar.
+ * Los avisos para lector de pantalla cambian solo cuando cambia un requisito, no con cada tecla.
+ */
+export function ClavesRegistro() {
+  const [clave, setClave] = useState("");
+  const [repetida, setRepetida] = useState("");
+  const { largo, minimo, dentroDelMaximo, coincidencia } = requisitosClave(clave, repetida);
+
+  return (
+    <>
+      <div className="space-y-1.5">
+        <CampoClave id="clave" etiqueta="Contraseña" autoComplete="new-password" minLength={MIN_CLAVE} descripcion="requisitos-clave" invalido={!dentroDelMaximo} alCambiar={setClave} />
+        <ul id="requisitos-clave" className="space-y-1 text-xs">
+          <Requisito estado={minimo ? "cumple" : "pendiente"}>
+            Al menos {MIN_CLAVE} caracteres{!minimo && <span aria-hidden="true"> ({largo}/{MIN_CLAVE})</span>}
+          </Requisito>
+          {!dentroDelMaximo && (
+            <Requisito estado="falla">Máximo {MAX_CLAVE_BYTES} caracteres; las letras con tilde y la ñ cuentan doble</Requisito>
+          )}
+          <li className="text-tenue">Usa una frase que recuerdes. Las contraseñas muy usadas se rechazan al crear la cuenta.</li>
+        </ul>
+        <p role="status" className="sr-only">
+          {minimo && dentroDelMaximo ? `La contraseña ya tiene ${MIN_CLAVE} caracteres.` : !dentroDelMaximo ? "La contraseña pasa del máximo." : ""}
+        </p>
+      </div>
+      <div className="space-y-1.5">
+        <CampoClave id="clave2" etiqueta="Repite la contraseña" autoComplete="new-password" minLength={MIN_CLAVE} descripcion="coincidencia-clave" invalido={coincidencia === "distintas"} alCambiar={setRepetida} />
+        <p id="coincidencia-clave" role="status" className="text-xs">
+          {coincidencia === "coinciden" && (
+            <span className="flex items-center gap-1.5 text-texto-2">
+              {iconoRequisito.cumple}Las contraseñas coinciden
+            </span>
+          )}
+          {coincidencia === "distintas" && (
+            <span className="flex items-center gap-1.5 text-red-400">
+              {iconoRequisito.falla}Las contraseñas no coinciden
+            </span>
+          )}
+        </p>
+      </div>
+    </>
   );
 }
