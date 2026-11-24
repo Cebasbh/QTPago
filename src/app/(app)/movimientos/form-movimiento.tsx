@@ -13,8 +13,8 @@ interface Props {
   categorias: Categoria[];
   metodos: MetodoPago[];
   tarjetas: Tarjeta[];
-  monedas: Moneda[];
-  monedaDefecto: string;
+  /** Moneda de la cuenta (HU02): todos los movimientos se registran en ella. */
+  moneda: Moneda;
   hoy: FechaISO;
   movimiento?: Movimiento;
   /** Si el movimiento es una compra en cuotas, la edición se limita. */
@@ -98,34 +98,24 @@ export function FormMovimiento(p: Props) {
         </Alerta>
       )}
 
-      <div className="grid grid-cols-[1fr_auto] gap-3">
-        <Campo etiqueta="Monto" htmlFor="monto">
-          <input
-            id="monto"
-            name="monto"
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            min="0.01"
-            required
-            disabled={soloLectura}
-            value={montoTxt}
-            onChange={(e) => setMontoTxt(e.target.value)}
-            placeholder="0.00"
-            className="campo text-lg font-semibold num"
-            autoFocus={!editando}
-          />
-        </Campo>
-        <Campo etiqueta="Moneda" htmlFor="moneda_codigo">
-          <select id="moneda_codigo" name="moneda_codigo" defaultValue={p.movimiento?.moneda_codigo ?? p.monedaDefecto} disabled={soloLectura} className="campo">
-            {p.monedas.map((m) => (
-              <option key={m.codigo} value={m.codigo}>
-                {m.codigo}
-              </option>
-            ))}
-          </select>
-        </Campo>
-      </div>
+      {/* HU02 (CA-02.31): sin selector de moneda; el monto va en la moneda de la cuenta. */}
+      <Campo etiqueta={`Monto (${p.moneda.simbolo})`} htmlFor="monto" ayuda="En la moneda de tu cuenta; se cambia en Ajustes › Mi cuenta.">
+        <input
+          id="monto"
+          name="monto"
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min="0.01"
+          required
+          disabled={soloLectura}
+          value={montoTxt}
+          onChange={(e) => setMontoTxt(e.target.value)}
+          placeholder="0.00"
+          className="campo text-lg font-semibold num"
+          autoFocus={!editando}
+        />
+      </Campo>
 
       <Campo etiqueta="Fecha" htmlFor="fecha">
         <input id="fecha" name="fecha" type="date" required disabled={soloLectura} value={fechaMov} onChange={(e) => setFechaMov(e.target.value)} className="campo" />
@@ -216,15 +206,15 @@ export function FormMovimiento(p: Props) {
             <div className="rounded-xl bg-superficie p-3 text-sm" aria-live="polite">
               <div className="flex items-baseline justify-between">
                 <span className="text-tenue">Cuota mensual</span>
-                <span className="text-lg font-bold num">{dinero(simulacion.resumen.cuota)}</span>
+                <span className="text-lg font-bold num">{dinero(simulacion.resumen.cuota, p.moneda.codigo)}</span>
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-y-1 text-tenue">
                 <dt>Primera cuota</dt>
                 <dd className="text-right num">{fechaCorta(simulacion.filas[0].fecha_vencimiento)}</dd>
                 <dt>Interés total</dt>
-                <dd className="text-right num">{dinero(simulacion.resumen.totalInteres)}</dd>
+                <dd className="text-right num">{dinero(simulacion.resumen.totalInteres, p.moneda.codigo)}</dd>
                 <dt>Total a pagar</dt>
-                <dd className="text-right font-medium text-texto num">{dinero(simulacion.resumen.totalPagar)}</dd>
+                <dd className="text-right font-medium text-texto num">{dinero(simulacion.resumen.totalPagar, p.moneda.codigo)}</dd>
                 <dt>TEM</dt>
                 <dd className="text-right num">{porcentaje(simulacion.resumen.tem * 100, 4)}</dd>
               </dl>

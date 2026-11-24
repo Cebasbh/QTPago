@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Plus, Repeat } from "lucide-react";
 import { BotonEnviar } from "@/components/cliente";
 import { Encabezado, EnlaceBoton, InsigniaEstado, Punto, Tarjeta, TituloSeccion, Vacio } from "@/components/ui";
-import { num, obtenerCategorias } from "@/lib/datos";
+import { num, obtenerCategorias, obtenerMonedaCuenta } from "@/lib/datos";
 import { hoyLima, nombrePeriodo, periodoDe } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
 import { requerirUsuario } from "@/lib/supabase/server";
@@ -16,10 +16,11 @@ export default async function PaginaGastosFijos() {
   const { supabase } = await requerirUsuario();
   const hoy = hoyLima();
   const periodo = periodoDe(hoy);
-  const [{ data: gf }, { data: movs }, categorias] = await Promise.all([
+  const [{ data: gf }, { data: movs }, categorias, moneda] = await Promise.all([
     supabase.from("gastos_fijos").select("*").order("activo", { ascending: false }).order("dia_vencimiento"),
     supabase.from("movimientos").select("*").eq("periodo", periodo).not("gasto_fijo_id", "is", null),
     obtenerCategorias(),
+    obtenerMonedaCuenta(),
   ]);
   const gastos = (gf ?? []).map((g) => num(g as GastoFijo, ["monto"]));
   const delMes = new Map((movs ?? []).map((m) => [(m as Movimiento).gasto_fijo_id!, num(m as Movimiento, ["monto"])]));
@@ -30,7 +31,7 @@ export default async function PaginaGastosFijos() {
     <div className="mx-auto w-full max-w-4xl">
       <Encabezado
         titulo="Gastos fijos"
-        subtitulo={`Total mensual: ${dinero(totalMes)}`}
+        subtitulo={`Total mensual: ${dinero(totalMes, moneda)}`}
         volver="/ajustes"
         accion={
           <EnlaceBoton href="/gastos-fijos/nuevo" className="px-3 py-2">
@@ -62,7 +63,7 @@ export default async function PaginaGastosFijos() {
                     </p>
                   </Link>
                   <div className="flex flex-col items-end gap-1">
-                    <span className="font-semibold num">{dinero(g.monto)}</span>
+                    <span className="font-semibold num">{dinero(g.monto, moneda)}</span>
                     {mov ? (
                       <Link href={`/movimientos/${mov.id}`}>
                         <InsigniaEstado estado={estadoEfectivo(mov, hoy)} />

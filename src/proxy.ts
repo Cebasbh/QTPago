@@ -35,6 +35,13 @@ export async function proxy(request: NextRequest) {
   const publica = RUTAS_PUBLICAS.some((r) => ruta === r || ruta.startsWith(r + "/"));
 
   if (!autenticado && !publica) {
+    // Una llamada a una Server Action (cabecera Next-Action) no puede seguir un 307: el cliente de Next espera
+    // una respuesta RSC y mostraría la pantalla de error. Se responde como Next cuando una acción llama a
+    // redirect(), con x-action-redirect, y el cliente navega a /login (HU02, CA-02.12; ver
+    // next/dist/client/components/router-reducer/reducers/server-action-reducer.js).
+    if (request.headers.has("next-action")) {
+      return new NextResponse(null, { headers: { "x-action-redirect": "/login;replace" } });
+    }
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";

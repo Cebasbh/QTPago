@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Users } from "lucide-react";
 import { Encabezado, Tarjeta, TituloSeccion } from "@/components/ui";
+import { obtenerMonedaCuenta } from "@/lib/datos";
+import { dinero } from "@/lib/formato";
 
 export const metadata: Metadata = { title: "Hogar" };
 
@@ -11,7 +13,9 @@ const EJEMPLO = [
   { nombre: "Luis", aporte: 180, pct: 20 },
 ];
 
-export default function PaginaHogar() {
+export default async function PaginaHogar() {
+  // Los montos de ejemplo también se muestran en la moneda de la cuenta (HU02, CA-02.30).
+  const moneda = await obtenerMonedaCuenta();
   return (
     <div className="mx-auto w-full max-w-2xl">
       <Encabezado titulo="Dividir gasto del hogar" subtitulo="Disponible en el Release 2" />
@@ -28,7 +32,7 @@ export default function PaginaHogar() {
         <div className="mb-3 flex items-baseline justify-between">
           <p className="font-semibold">Alquiler</p>
           <p className="text-sm text-tenue">
-            Total <span className="font-semibold text-texto num">S/ 900.00</span>
+            Total <span className="font-semibold text-texto num">{dinero(900, moneda)}</span>
           </p>
         </div>
         <p className="mb-1 text-sm font-medium text-texto-2">Dividir por</p>
@@ -49,7 +53,7 @@ export default function PaginaHogar() {
             {EJEMPLO.map((i) => (
               <tr key={i.nombre}>
                 <td className="py-2">{i.nombre}</td>
-                <td className="py-2 text-right">S/ {i.aporte.toFixed(2)}</td>
+                <td className="py-2 text-right">{dinero(i.aporte, moneda)}</td>
                 <td className="py-2 text-right">{i.pct}%</td>
               </tr>
             ))}

@@ -3,35 +3,92 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo } from "@/components/ui";
+import { buscarMoneda, dinero } from "@/lib/formato";
 import type { Categoria, Moneda, Perfil, Tarjeta } from "@/lib/tipos";
 import { actualizarPerfil, guardarCategoria, guardarMetodo, guardarTarjeta } from "./acciones";
 
 export function FormPerfil({ perfil, monedas }: { perfil: Perfil; monedas: Moneda[] }) {
   const [estado, accion] = useActionState(actualizarPerfil, undefined);
+  const aviso = useRef<HTMLDivElement>(null);
+  // HU02 (CA-02.22): cada respuesta lleva el foco a su aviso; el lector de pantalla lo lee y en móvil queda a la vista.
+  useEffect(() => {
+    if (estado) aviso.current?.focus();
+  }, [estado]);
+  // Si falla, el formulario se vuelve a pintar con lo escrito; si guarda, con lo guardado. La key cambia en los dos
+  // casos para que el <select> también lo muestre: React no reinicia un select no controlado a un defaultValue nuevo.
+  const valores = estado?.valores ?? { nombres: perfil.nombres, apellidos: perfil.apellidos, moneda_codigo: perfil.moneda_codigo };
   return (
-    <form action={accion} className="space-y-4">
-      {estado?.error && <Alerta>{estado.error}</Alerta>}
-      {estado?.ok && <Alerta tipo="ok">{estado.ok}</Alerta>}
-      <Campo etiqueta="Nombres" htmlFor="nombres">
-        <input id="nombres" name="nombres" defaultValue={perfil.nombres} required maxLength={60} className="campo" />
-      </Campo>
-      <Campo etiqueta="Apellidos" htmlFor="apellidos">
-        <input id="apellidos" name="apellidos" defaultValue={perfil.apellidos} maxLength={60} className="campo" />
-      </Campo>
-      <Campo
-        etiqueta="Moneda de referencia"
-        htmlFor="moneda_codigo"
-        ayuda="Se usa por defecto en tus nuevos registros. No hay conversión automática entre monedas."
-      >
-        <select id="moneda_codigo" name="moneda_codigo" defaultValue={perfil.moneda_codigo} className="campo">
-          {monedas.map((m) => (
-            <option key={m.codigo} value={m.codigo}>
-              {m.simbolo} · {m.nombre}
-            </option>
-          ))}
-        </select>
-      </Campo>
-      <BotonEnviar className="w-full">Guardar cambios</BotonEnviar>
+    <div className="space-y-4">
+      {estado && (
+        <div ref={aviso} tabIndex={-1} className="outline-none">
+          {estado.error && <Alerta>{estado.error}</Alerta>}
+          {estado.ok && <Alerta tipo="ok">{estado.ok}</Alerta>}
+          {estado.info && <Alerta tipo="info">{estado.info}</Alerta>}
+          {estado.cambioMoneda && <ConfirmacionMoneda cambio={estado.cambioMoneda} valores={valores} monedas={monedas} accion={accion} />}
+        </div>
+      )}
+      <form key={JSON.stringify(valores)} action={accion} className="space-y-4">
+        <Campo etiqueta="Nombres" htmlFor="nombres">
+          <input id="nombres" name="nombres" autoComplete="given-name" defaultValue={valores.nombres} required maxLength={60} className="campo" />
+        </Campo>
+        <Campo etiqueta="Apellidos" htmlFor="apellidos">
+          <input id="apellidos" name="apellidos" autoComplete="family-name" defaultValue={valores.apellidos} maxLength={60} className="campo" />
+        </Campo>
+        <Campo
+          etiqueta="Moneda de referencia"
+          htmlFor="moneda_codigo"
+          ayuda="Todos tus montos se muestran en esta moneda. Cambiarla no convierte los montos."
+        >
+          <select id="moneda_codigo" name="moneda_codigo" defaultValue={valores.moneda_codigo} className="campo">
+            {monedas.map((m) => (
+              <option key={m.codigo} value={m.codigo}>
+                {m.simbolo} · {m.nombre}
+              </option>
+            ))}
+          </select>
+        </Campo>
+        {/* Área táctil de 44 px (PA-6 de la HU02, igual que en la HU01). */}
+        <BotonEnviar className="w-full min-h-11">Guardar cambios</BotonEnviar>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * HU02 (CA-02.26 a CA-02.28): aviso del cambio de moneda. Es un formulario aparte que reenvía lo escrito con la
+ * confirmación de esa moneda o con la cancelación; el servidor no cambia la moneda sin ella.
+ */
+export function ConfirmacionMoneda({
+  cambio,
+  valores,
+  monedas,
+  accion,
+}: {
+  cambio: { de: string; a: string };
+  valores: Record<string, string>;
+  monedas: Moneda[];
+  accion: (fd: FormData) => void;
+}) {
+  const de = buscarMoneda(monedas, cambio.de).simbolo;
+  const a = buscarMoneda(monedas, cambio.a).simbolo;
+  // Los montos de ejemplo usan el mismo formato que las pantallas (dinero), así el aviso dice lo que se verá.
+  const mensaje =
+    `Vas a cambiar tu moneda de ${de} a ${a}. Todos tus registros se mostrarán en ${a} con el mismo número: ` +
+    `${dinero(100, cambio.de)} pasará a verse como ${dinero(100, cambio.a)}. No se convierte ningún monto.`;
+  return (
+    <form action={accion} className="space-y-3">
+      <Alerta tipo="info">{mensaje}</Alerta>
+      {Object.entries(valores).map(([campo, valor]) => (
+        <input key={campo} type="hidden" name={campo} value={valor} />
+      ))}
+      <div className="grid grid-cols-2 gap-2">
+        <BotonEnviar name="confirmar_moneda" value={cambio.a} className="min-h-11">
+          {`Sí, cambiar a ${a}`}
+        </BotonEnviar>
+        <BotonEnviar name="cancelar" value="1" variante="secundario" className="min-h-11">
+          Cancelar
+        </BotonEnviar>
+      </div>
     </form>
   );
 }

@@ -6,6 +6,7 @@ import { BotonEnviar } from "@/components/cliente";
 import { Encabezado, Tarjeta } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMetodos, obtenerMonedas, obtenerPerfil, obtenerTarjetas } from "@/lib/datos";
 import { hoyLima, periodoDe } from "@/lib/fechas";
+import { buscarMoneda } from "@/lib/formato";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { Movimiento } from "@/lib/tipos";
 import { esUuid } from "@/lib/validacion";
@@ -54,8 +55,7 @@ export default async function PaginaEditarMovimiento({ params }: { params: Promi
           categorias={categorias}
           metodos={metodos}
           tarjetas={tarjetas}
-          monedas={monedas}
-          monedaDefecto={perfil.moneda_codigo}
+          moneda={buscarMoneda(monedas, perfil.moneda_codigo)}
           hoy={hoyLima()}
         />
       </Tarjeta>

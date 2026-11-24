@@ -74,7 +74,7 @@ function Fila({ item }: { item: ItemPago }) {
               variante="secundario"
               className="px-2.5 py-1 text-xs"
               pendiente="…"
-              confirmar={`¿Registrar el pago de ${dinero(item.monto)} de ${item.titulo}?`}
+              confirmar={`¿Registrar el pago de ${dinero(item.monto, item.moneda)} de ${item.titulo}?`}
             >
               Registrar pago
             </BotonEnviar>
@@ -90,7 +90,7 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
   const hoy = hoyLima();
   const periodo = esPeriodoValido(sp.p) ? sp.p : periodoDe(hoy);
   const ver = sp.ver === "pagados" ? "pagados" : "por-pagar";
-  const { porPagar, pagados, totales } = await obtenerPanelPagos(periodo, hoy);
+  const { porPagar, pagados, totales, moneda } = await obtenerPanelPagos(periodo, hoy);
 
   return (
     <div className="mx-auto w-full max-w-4xl">
@@ -99,14 +99,14 @@ export default async function PaginaPagos({ searchParams }: { searchParams: Prom
 
       <Tarjeta className={cx("mb-4", totales.vencido > 0 && "border-red-500/30")}>
         <p className="text-sm text-tenue">Por pagar</p>
-        <p className="text-3xl font-bold num">{dinero(totales.porPagar)}</p>
+        <p className="text-3xl font-bold num">{dinero(totales.porPagar, moneda)}</p>
         <p className="mt-1 text-xs text-tenue">
           {totales.vencido > 0 ? (
-            <span className="font-medium text-red-400">Vencido: {dinero(totales.vencido)}</span>
+            <span className="font-medium text-red-400">Vencido: {dinero(totales.vencido, moneda)}</span>
           ) : (
             "Nada vencido"
           )}{" "}
-          · Pagado: <span className="font-medium text-emerald-400">{dinero(totales.pagado)}</span>
+          · Pagado: <span className="font-medium text-emerald-400">{dinero(totales.pagado, moneda)}</span>
         </p>
       </Tarjeta>
 

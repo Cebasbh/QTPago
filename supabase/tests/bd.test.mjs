@@ -3,7 +3,7 @@
 // simulado al estilo Supabase y verifica RLS, FKs compuestas, RPCs e idempotencia.
 // Uso: npm run test:db
 import { PGlite } from "@electric-sql/pglite";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,9 +34,11 @@ await db.exec(`
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
   grant usage on schema auth to authenticated, anon;
   grant usage on schema public to authenticated, anon;
+  -- Como en Supabase: cada tabla nueva de public nace con todos los privilegios para anon y authenticated
+  -- (privilegios por defecto); los limitan RLS y los REVOKE de las migraciones, por ejemplo la 0002.
+  alter default privileges in schema public grant all on tables to anon, authenticated;
 `);
 await db.exec(sql);
-await db.exec(`grant all on all tables in schema public to authenticated; grant select on all tables in schema public to anon;`);
 console.log("Migración aplicada OK");
 
 await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"nombres":"Ana"}'), ($2, '{}')`, [U1, U2]);
@@ -127,11 +129,70 @@ await como(U2, async () => {
 });
 ok((await q("select nombres from perfiles where id = $1", [U1]))[0].nombres === "Ana", "el perfil de U1 sigue intacto");
 
+// HU02 · Perfiles (migración 0002): el dueño cambia sus nombres, apellidos y moneda, pero no su rol, su id ni
+// su fecha de alta, y la BD limita nombres y apellidos a 60 caracteres (CA-02.19, CA-02.20).
+const altaU1 = (await q("select creado_en::text c from perfiles where id = $1", [U1]))[0].c;
+await como(U1, async () => {
+  const r = await db.query("update perfiles set nombres = 'Ana María', apellidos = 'Quispe', moneda_codigo = 'USD' where id = $1", [U1]);
+  ok(r.affectedRows === 1, "CP-02.03 el dueño cambia sus nombres, apellidos y moneda");
+  for (const [columna, valor] of [["rol", "'miembro'"], ["creado_en", "'2000-01-01'"], ["id", `'${U2}'`]]) {
+    const err = await falla(() => db.query(`update perfiles set ${columna} = ${valor} where id = $1`, [U1]));
+    ok(err === "42501", `CP-02.33 el dueño no puede cambiar su ${columna} (code ${err})`);
+  }
+  const r60 = await db.query("update perfiles set nombres = repeat('a', 60), apellidos = repeat('b', 60) where id = $1", [U1]);
+  ok(r60.affectedRows === 1, "CP-02.34 la BD acepta 60 caracteres en nombres y apellidos");
+  for (const columna of ["nombres", "apellidos"]) {
+    const err = await falla(() => db.query(`update perfiles set ${columna} = repeat('x', 61) where id = $1`, [U1]));
+    ok(err === "23514", `CP-02.34 la BD rechaza ${columna} de 61 caracteres (code ${err})`);
+  }
+  await db.query("update perfiles set nombres = 'Ana', apellidos = '', moneda_codigo = 'PEN' where id = $1", [U1]);
+});
+const u1 = (await q("select rol, creado_en::text c from perfiles where id = $1", [U1]))[0];
+ok(u1.rol === "principal" && u1.c === altaU1, "CP-02.33 el rol y la fecha de alta de U1 siguen intactos");
+await db.exec("set role anon");
+try {
+  const err = await falla(() => db.query("update perfiles set nombres = 'Anónimo'"));
+  ok(err === "42501", `CP-02.32 anon no tiene permiso para modificar perfiles (code ${err})`);
+} finally {
+  await db.exec("reset role");
+}
+
 // Cron (sin usuario): procesa a todos
 ok((await q(`select generar_gastos_fijos('2027-03') n`))[0].n === 2, "llamada de sistema (cron) genera para todos");
 ok((await q(`select hoy_lima() is not null ok`))[0].ok, "hoy_lima() funciona");
 const anonErr = await falla(async () => { await db.exec("set role anon"); try { await q("select generar_gastos_fijos()"); } finally { await db.exec("reset role"); } });
 ok(anonErr === "42501", `anon no puede ejecutar generar_gastos_fijos (code ${anonErr})`);
+
+// HU02 · Una sola moneda por cuenta: cambiarla pasa los movimientos del dueño a la nueva moneda con el mismo monto,
+// y RLS impide tocar los de otro usuario aunque la sentencia no filtre por dueño (CA-02.27, CA-02.32).
+await como(U2, async () => {
+  await db.query(`insert into movimientos (tipo, monto, fecha, categoria_id, moneda_codigo)
+    values ('ingreso', 75, '2026-11-10', (select id from categorias where tipo = 'ingreso' limit 1), 'PEN')`);
+});
+const antesU1 = (await q("select count(*)::int n, sum(monto)::text s from movimientos where owner_id = $1", [U1]))[0];
+await como(U1, async () => {
+  const r = await db.query("update movimientos set moneda_codigo = 'USD' where owner_id = $1 and moneda_codigo <> 'USD'", [U1]);
+  ok(antesU1.n > 0 && r.affectedRows === antesU1.n, `CP-02.40 el dueño pasa sus ${r.affectedRows} movimientos a la nueva moneda`);
+  const sinFiltro = await db.query("update movimientos set moneda_codigo = 'USD' where moneda_codigo <> 'USD'");
+  ok(sinFiltro.affectedRows === 0, "CP-02.48 sin filtrar por dueño, RLS tampoco deja cambiar movimientos de otro usuario");
+});
+const despuesU1 = (await q("select count(*) filter (where moneda_codigo = 'USD')::int n, sum(monto)::text s from movimientos where owner_id = $1", [U1]))[0];
+ok(despuesU1.n === antesU1.n && despuesU1.s === antesU1.s, `CP-02.40 los montos de U1 no cambian (suma ${despuesU1.s})`);
+const movimientosU2 = await q("select moneda_codigo from movimientos where owner_id = $1", [U2]);
+ok(movimientosU2.length === 1 && movimientosU2[0].moneda_codigo === "PEN", "CP-02.48 el movimiento de U2 sigue en PEN");
+await db.query("update movimientos set moneda_codigo = 'PEN' where owner_id = $1", [U1]);
+await db.query("delete from movimientos where owner_id = $1", [U2]);
+
+// HU02 · Reversa de la migración 0002 (gestión de configuración: se puede volver a la versión anterior)
+const reversa = path.join(dir, "..", "reversas", "0002_perfiles_integridad.sql");
+if (!existsSync(reversa)) ok(false, "falta la reversa de 0002 en supabase/reversas");
+else {
+  await db.exec(readFileSync(reversa, "utf8"));
+  await como(U1, async () => {
+    ok((await db.query("update perfiles set rol = 'principal' where id = $1", [U1])).affectedRows === 1, "la reversa de 0002 devuelve el UPDATE de todas las columnas");
+    ok((await db.query("update perfiles set nombres = repeat('a', 61) where id = $1", [U1])).affectedRows === 1, "la reversa de 0002 quita el límite de 60 caracteres");
+  });
+}
 
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

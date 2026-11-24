@@ -10,6 +10,34 @@ export function texto(fd: FormData, campo: string, { requerido = false, max = 12
   return v;
 }
 
+/** Máximo de nombres y apellidos, en caracteres (puntos de código), igual que el CHECK de la BD (PA-4). */
+export const MAX_NOMBRE = 60;
+const ESPACIOS = /[\p{Zs}\t]+/gu;
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
+const INVISIBLES = /\p{Default_Ignorable_Code_Point}/gu;
+const PERMITIDOS = /^[\p{L}\p{M} '’.-]+$/u;
+const LETRA = /\p{L}/u;
+
+/**
+ * Nombres y apellidos de persona (HU02 · CA-02.5 a CA-02.8, CA-02.15 y CA-02.16; PA-3 y PA-4).
+ * Normaliza a NFC (la tilde escrita aparte se une a su letra), deja un solo espacio entre palabras y
+ * quita los de los extremos. Admite letras de cualquier alfabeto con sus marcas, espacio, apóstrofo
+ * (' o el ’ del teclado del iPhone), guion y punto. Lo que solo tiene caracteres invisibles cuenta
+ * como vacío; si los trae entre letras se rechaza, porque el usuario no los ve.
+ */
+export function nombrePersona(fd: FormData, campo: string, { requerido = false, etiqueta = campo } = {}): string {
+  const v = String(fd.get(campo) ?? "").normalize("NFC").replace(ESPACIOS, " ").trim();
+  if (!v.replace(INVISIBLES, "").trim()) {
+    if (requerido) throw new ErrorValidacion(`${etiqueta} es obligatorio.`);
+    return "";
+  }
+  if (INVISIBLE.test(v)) throw new ErrorValidacion(`${etiqueta} tiene caracteres invisibles. Bórralo y escríbelo de nuevo.`);
+  if (!PERMITIDOS.test(v)) throw new ErrorValidacion(`${etiqueta} solo puede tener letras, espacios, apóstrofos, guiones y puntos.`);
+  if (!LETRA.test(v)) throw new ErrorValidacion(`${etiqueta} debe tener al menos una letra.`);
+  if ([...v].length > MAX_NOMBRE) throw new ErrorValidacion(`${etiqueta} admite como máximo ${MAX_NOMBRE} caracteres.`);
+  return v;
+}
+
 export function numero(
   fd: FormData,
   campo: string,
