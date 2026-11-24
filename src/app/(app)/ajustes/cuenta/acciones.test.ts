@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cambiarClave, quitarFoto, subirFoto } from "./acciones";
+import { cambiarClave, eliminarCuenta, quitarFoto, subirFoto } from "./acciones";
 
-// Mi cuenta: contraseña y foto de perfil. Dobles de Supabase y de Next:
+// Mi cuenta: contraseña, foto de perfil y eliminación. Dobles de Supabase y de Next:
 // cada acción se prueba por lo que escribe, lo que borra y lo que responde.
 const h = vi.hoisted(() => {
   class Redireccion extends Error {
@@ -253,5 +253,80 @@ describe("Foto de perfil", () => {
   it("quitar sin foto avisa y no escribe", async () => {
     expect((await ejecutar(quitarFoto, {})).estado).toEqual({ info: "No tienes una foto que quitar." });
     expect(h.bd.escrituras).toHaveLength(0);
+  });
+});
+
+describe("Eliminar cuenta", () => {
+  const confirmar = (correo = "ana@ejemplo.com", clave = h.bd.claveCorrecta) => ({ confirmar_correo: correo, confirmar_clave: clave });
+
+  it("con el correo y la contraseña, borra las fotos, elimina la cuenta con la sesión recién verificada, cierra la sesión y lleva a /login", async () => {
+    h.bd.archivos = ["100.jpg", "200.png"];
+    const r = await ejecutar(eliminarCuenta, confirmar(" Ana@Ejemplo.com "));
+    expect(r).toEqual({ destino: "/login" });
+    expect(h.bd.borrados).toEqual([["uid-1/100.jpg", "uid-1/200.png"]]);
+    expect(h.bd.pasos).toEqual([
+      "verificar ana@ejemplo.com",
+      "listar avatares/uid-1",
+      "borrar de avatares",
+      "rpc eliminar_cuenta (sesión verificada)",
+      "cerrar sesión verificada",
+      "cerrar sesiones local",
+    ]);
+  });
+
+  it("sin fotos no llama al borrado de archivos", async () => {
+    expect(await ejecutar(eliminarCuenta, confirmar())).toEqual({ destino: "/login" });
+    expect(h.bd.borrados).toHaveLength(0);
+  });
+
+  it("con otro correo o sin contraseña no comprueba ni borra nada, y conserva el correo escrito", async () => {
+    const otro = await ejecutar(eliminarCuenta, confirmar("otra@ejemplo.com"));
+    expect(otro.estado).toEqual({ error: "Escribe tu correo tal como aparece arriba para confirmar.", valores: { confirmar_correo: "otra@ejemplo.com" } });
+    const sinClave = await ejecutar(eliminarCuenta, confirmar("ana@ejemplo.com", ""));
+    expect(sinClave.estado).toEqual({ error: "Escribe tu contraseña para confirmar.", valores: { confirmar_correo: "ana@ejemplo.com" } });
+    expect(h.verificar).not.toHaveBeenCalled();
+    expect(h.bd.pasos).toEqual([]);
+  });
+
+  it("con la contraseña incorrecta no borra nada y no devuelve la contraseña", async () => {
+    h.bd.archivos = ["100.jpg"];
+    const r = await ejecutar(eliminarCuenta, confirmar("ana@ejemplo.com", "no es la mía"));
+    expect(r.estado).toEqual({ error: "La contraseña no es correcta.", valores: { confirmar_correo: "ana@ejemplo.com" } });
+    expect(h.bd.pasos).toEqual(["verificar ana@ejemplo.com"]);
+    expect(JSON.stringify(r)).not.toContain("no es la mía");
+  });
+
+  it("si no se pueden borrar las fotos, la cuenta no se elimina", async () => {
+    h.bd.archivos = ["100.jpg"];
+    h.bd.errorBorrado = { message: "storage caído" };
+    const r = await ejecutar(eliminarCuenta, confirmar());
+    expect(r.estado).toEqual({ error: "No pudimos borrar tu foto. Tu cuenta sigue activa; intenta nuevamente.", valores: { confirmar_correo: "ana@ejemplo.com" } });
+    expect(h.bd.pasos.join(" ")).not.toContain("rpc eliminar_cuenta");
+    expect(h.bd.pasos).toContain("cerrar sesión verificada");
+  });
+
+  it("si la base no elimina la cuenta, avisa, cierra la sesión verificada y no la del navegador", async () => {
+    h.bd.errorRpc = { code: "42501", message: "permission denied" };
+    const r = await ejecutar(eliminarCuenta, confirmar());
+    expect(r.estado).toEqual({ error: "No pudimos eliminar la cuenta. Tu cuenta sigue activa; intenta nuevamente.", valores: { confirmar_correo: "ana@ejemplo.com" } });
+    expect(h.bd.pasos).toContain("cerrar sesión verificada");
+    expect(h.bd.pasos).not.toContain("cerrar sesiones local");
+  });
+
+  it("la cuenta no se elimina con la sesión del navegador, solo con la recién verificada", async () => {
+    await ejecutar(eliminarCuenta, confirmar());
+    expect(h.bd.pasos).not.toContain("rpc eliminar_cuenta");
+  });
+
+  it("la cuenta que se elimina es la de la sesión: un campo con otro id se ignora", async () => {
+    await ejecutar(eliminarCuenta, { ...confirmar(), id: "uid-2", owner_id: "uid-2" });
+    expect(h.bd.pasos).toContain("listar avatares/uid-1");
+    expect(h.bd.pasos.join(" ")).not.toContain("uid-2");
+  });
+
+  it("sin sesión lleva a /login y no borra nada", async () => {
+    h.bd.sinSesion = true;
+    expect(await ejecutar(eliminarCuenta, confirmar())).toEqual({ destino: "/login" });
+    expect(h.bd.pasos).toEqual([]);
   });
 });

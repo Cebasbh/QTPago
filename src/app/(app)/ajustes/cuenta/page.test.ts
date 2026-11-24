@@ -22,7 +22,7 @@ vi.mock("@/lib/datos", () => ({
     { codigo: "PEN", nombre: "Sol peruano", simbolo: "S/" },
   ],
 }));
-vi.mock("./acciones", () => ({ cambiarClave: vi.fn(), subirFoto: vi.fn(), quitarFoto: vi.fn() }));
+vi.mock("./acciones", () => ({ cambiarClave: vi.fn(), subirFoto: vi.fn(), quitarFoto: vi.fn(), eliminarCuenta: vi.fn() }));
 vi.mock("../acciones", () => ({ actualizarPerfil: vi.fn(), guardarCategoria: vi.fn(), guardarMetodo: vi.fn(), guardarTarjeta: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ajustes/cuenta", redirect: vi.fn() }));
 vi.mock("next/link", () => ({
@@ -76,9 +76,9 @@ describe("Mi cuenta · fecha de registro y secciones", () => {
     expect(html).toMatch(/<dt\b[^>]*>Miembro desde<\/dt>\s*<dd\b[^>]*>16 de noviembre de 2026<\/dd>/);
   });
 
-  it("Mi cuenta reúne foto, datos y contraseña, en ese orden", async () => {
+  it("Mi cuenta reúne foto, datos, contraseña y eliminar cuenta, en ese orden", async () => {
     const html = await pintar();
     const titulos = [...html.matchAll(/<h2\b[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(titulos).toEqual(["Foto de perfil", "Datos personales", "Contraseña"]);
+    expect(titulos).toEqual(["Foto de perfil", "Datos personales", "Contraseña", "Eliminar cuenta"]);
   });
 });

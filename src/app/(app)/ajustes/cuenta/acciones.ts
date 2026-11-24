@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { errorClaveNueva } from "@/lib/credenciales";
 import { mensajeAuth, type ErrorAuth } from "@/lib/mensajes-auth";
 import { requerirUsuario } from "@/lib/supabase/server";
@@ -8,8 +9,8 @@ import type { EstadoAccion } from "@/lib/tipos";
 import { MAX_FOTO_BYTES, extensionImagen, tipoImagen } from "./imagen";
 import { abrirSesionVerificada } from "./verificar";
 
-// Mi cuenta: contraseña y foto de perfil. El id, el correo y la carpeta de la foto salen siempre de la sesión;
-// lo que llegue en el formulario con otro id se ignora.
+// Mi cuenta: contraseña, foto de perfil y eliminación de la cuenta. El id, el correo y la carpeta de la foto salen
+// siempre de la sesión; lo que llegue en el formulario con otro id se ignora.
 
 const CUBETA = "avatares";
 const NO_ES_LA_CLAVE = "invalid_credentials";
@@ -91,7 +92,7 @@ export async function subirFoto(_previo: EstadoAccion, fd: FormData): Promise<Es
     await cubeta.remove([ruta]);
     return { error: "No pudimos guardar la foto. Intenta nuevamente." };
   }
-  // Si borrar la anterior falla, queda en la carpeta del usuario sin usarse.
+  // Si borrar la anterior falla, queda en la carpeta del usuario sin usarse y se borra al eliminar la cuenta.
   if (anterior && anterior !== ruta) await cubeta.remove([anterior]);
   revalidatePath("/", "layout");
   return { ok: "Foto actualizada." };
@@ -109,4 +110,46 @@ export async function quitarFoto(): Promise<EstadoAccion> {
   await supabase.storage.from(CUBETA).remove([ruta]);
   revalidatePath("/", "layout");
   return { ok: "Quitamos tu foto." };
+}
+
+/**
+ * Elimina la cuenta y todos sus datos. Pide el correo de la sesión y la contraseña; con ella abre una sesión nueva,
+ * porque la base de datos solo elimina una cuenta si la contraseña se escribió hace menos de 5 minutos (una sesión
+ * robada o abierta hace tiempo no basta). Las fotos se borran antes: SQL no puede borrar archivos de Storage.
+ */
+export async function eliminarCuenta(_previo: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { supabase, userId, email } = await requerirUsuario();
+  const correo = texto(fd, "confirmar_correo").trim();
+  const valores = { confirmar_correo: correo };
+  if (correo.toLowerCase() !== email.toLowerCase()) {
+    return { error: "Escribe tu correo tal como aparece arriba para confirmar.", valores };
+  }
+  const clave = texto(fd, "confirmar_clave");
+  if (!clave) return { error: "Escribe tu contraseña para confirmar.", valores };
+
+  const sesion = await abrirSesionVerificada(email, clave);
+  if ("error" in sesion) return { error: errorAlVerificar(sesion.error, "La contraseña no es correcta."), valores };
+  let fallo: string | null = null;
+  try {
+    const cubeta = supabase.storage.from(CUBETA);
+    const lista = await cubeta.list(userId);
+    const rutas = (lista.data ?? []).map((archivo) => `${userId}/${archivo.name}`);
+    const borrado = lista.error ?? (rutas.length > 0 ? (await cubeta.remove(rutas)).error : null);
+    if (borrado) {
+      registrar("borrar fotos", borrado);
+      fallo = "No pudimos borrar tu foto. Tu cuenta sigue activa; intenta nuevamente.";
+    } else {
+      const { error } = await sesion.cliente.rpc("eliminar_cuenta");
+      if (error) {
+        registrar("eliminar cuenta", error);
+        fallo = "No pudimos eliminar la cuenta. Tu cuenta sigue activa; intenta nuevamente.";
+      }
+    }
+  } finally {
+    await sesion.cerrar();
+  }
+  if (fallo) return { error: fallo, valores };
+  // La cuenta ya no existe: se borran las cookies de esta sesión y se vuelve al inicio de sesión.
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/login");
 }

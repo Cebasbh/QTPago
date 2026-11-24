@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo } from "@/components/ui";
 import type { EstadoAccion } from "@/lib/tipos";
-import { cambiarClave, quitarFoto, subirFoto } from "./acciones";
+import { cambiarClave, eliminarCuenta, quitarFoto, subirFoto } from "./acciones";
 import { MAX_FOTO_BYTES } from "./imagen";
 
 /** Aviso de la última respuesta; recibe el foco para que el lector de pantalla lo lea y en el celular quede a la vista. */
@@ -121,6 +121,42 @@ export function FormClave() {
         </Campo>
         <BotonEnviar className="w-full min-h-11" pendiente="Cambiando…">
           Cambiar contraseña
+        </BotonEnviar>
+      </form>
+    </div>
+  );
+}
+
+export function FormEliminarCuenta({ correo }: { correo: string }) {
+  const [estado, accion] = useActionState(eliminarCuenta, undefined);
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-texto-2">
+        Se borran para siempre tu perfil, tu foto, tus movimientos, tarjetas, compras en cuotas, gastos fijos, categorías y
+        métodos de pago. Esta acción no se puede deshacer.
+      </p>
+      <Aviso estado={estado} />
+      {/* Si falla, el formulario se vuelve a pintar con el correo escrito; la contraseña nunca vuelve. */}
+      <form key={estado?.valores?.confirmar_correo ?? ""} action={accion} className="space-y-4">
+        <Campo etiqueta="Escribe tu correo para confirmar" htmlFor="confirmar_correo" ayuda={correo}>
+          <input
+            id="confirmar_correo"
+            name="confirmar_correo"
+            type="email"
+            inputMode="email"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            defaultValue={estado?.valores?.confirmar_correo}
+            required
+            className="campo"
+          />
+        </Campo>
+        <Campo etiqueta="Tu contraseña" htmlFor="confirmar_clave">
+          <input id="confirmar_clave" name="confirmar_clave" type="password" autoComplete="current-password" required className="campo" />
+        </Campo>
+        <BotonEnviar variante="peligro" className="w-full min-h-11" pendiente="Eliminando…">
+          Eliminar mi cuenta
         </BotonEnviar>
       </form>
     </div>

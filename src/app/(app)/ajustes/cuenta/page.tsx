@@ -5,7 +5,7 @@ import { ZONA } from "@/lib/fechas";
 import { requerirUsuario } from "@/lib/supabase/server";
 import { FormPerfil } from "../formularios";
 import { Avatar } from "./avatar";
-import { FormClave, FormFoto } from "./formularios";
+import { FormClave, FormEliminarCuenta, FormFoto } from "./formularios";
 
 export const metadata: Metadata = { title: "Mi cuenta" };
 
@@ -45,6 +45,10 @@ export default async function PaginaCuenta() {
       <Tarjeta>
         <TituloSeccion>Contraseña</TituloSeccion>
         <FormClave />
+      </Tarjeta>
+      <Tarjeta className="border-red-500/30">
+        <TituloSeccion>Eliminar cuenta</TituloSeccion>
+        <FormEliminarCuenta correo={email} />
       </Tarjeta>
     </div>
   );

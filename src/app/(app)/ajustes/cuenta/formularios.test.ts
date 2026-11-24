@@ -1,10 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { FormClave, FormFoto } from "./formularios";
+import { FormClave, FormEliminarCuenta, FormFoto } from "./formularios";
 
-// Formularios de Mi cuenta para la contraseña y la foto: se prueban por el HTML que pintan.
-vi.mock("./acciones", () => ({ cambiarClave: vi.fn(), subirFoto: vi.fn(), quitarFoto: vi.fn() }));
+// Formularios de Mi cuenta para la contraseña, la foto y la eliminación: se prueban por el HTML que pintan.
+vi.mock("./acciones", () => ({ cambiarClave: vi.fn(), subirFoto: vi.fn(), quitarFoto: vi.fn(), eliminarCuenta: vi.fn() }));
 
 const etiqueta = (html: string, patron: RegExp) => html.match(patron)?.[0] ?? "";
 const campo = (html: string, id: string) => etiqueta(html, new RegExp(`<input\\b[^>]*\\bid="${id}"[^>]*>`));
@@ -49,5 +49,28 @@ describe("Mi cuenta · foto de perfil", () => {
   it("con foto ofrece «Quitar foto», con área táctil de 44 px", () => {
     const html = renderToStaticMarkup(createElement(FormFoto, { tieneFoto: true }));
     expect(boton(html, "Quitar foto")).toContain("min-h-11");
+  });
+});
+
+describe("Mi cuenta · eliminar cuenta", () => {
+  const html = renderToStaticMarkup(createElement(FormEliminarCuenta, { correo: "ana@ejemplo.com" }));
+
+  it("avisa que es definitivo y qué se borra", () => {
+    expect(html).toContain("no se puede deshacer");
+    expect(html).toContain("movimientos");
+  });
+
+  it("pide escribir el correo y la contraseña; el navegador no autocompleta el correo", () => {
+    expect(campo(html, "confirmar_correo")).toMatch(/name="confirmar_correo"/);
+    expect(campo(html, "confirmar_correo")).toMatch(/autoComplete="off"/i);
+    expect(campo(html, "confirmar_correo")).toMatch(/\brequired\b/);
+    expect(campo(html, "confirmar_clave")).toMatch(/name="confirmar_clave"/);
+    expect(campo(html, "confirmar_clave")).toMatch(/type="password"/);
+    expect(campo(html, "confirmar_clave")).toMatch(/autoComplete="current-password"/i);
+  });
+
+  it("el botón es de peligro y tiene área táctil de 44 px", () => {
+    expect(boton(html, "Eliminar mi cuenta")).toMatch(/text-red-/);
+    expect(boton(html, "Eliminar mi cuenta")).toContain("min-h-11");
   });
 });
