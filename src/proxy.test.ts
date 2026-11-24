@@ -45,6 +45,17 @@ describe("proxy sin sesión (CA-01.13)", () => {
   });
 });
 
+describe("proxy sin sesión en las pantallas de configuración financiera", () => {
+  it("ajustes, categorías, métodos de pago y tarjetas llevan al inicio de sesión", async () => {
+    const rutas = ["/ajustes", "/ajustes/categorias", "/ajustes/metodos", "/ajustes/tarjetas", "/ajustes/tarjetas/nueva"];
+    for (const ruta of [...rutas, "/ajustes/tarjetas/0b6f5a8e-1c2d-4e3f-8a9b-0c1d2e3f4a5b"]) {
+      const res = await proxy(pedir(ruta));
+      expect(res.status, ruta).toBe(307);
+      expect(destino(res), ruta).toBe(`${BASE}/login`);
+    }
+  });
+});
+
 describe("proxy sin sesión en una llamada a una Server Action (HU02, CA-02.12)", () => {
   const accion = (ruta: string) =>
     new NextRequest(new URL(ruta, BASE), { method: "POST", headers: { "next-action": "7f00aa11", "content-type": "text/plain;charset=UTF-8" }, body: "[]" });

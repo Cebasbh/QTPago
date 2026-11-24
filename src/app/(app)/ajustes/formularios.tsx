@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo } from "@/components/ui";
 import { buscarMoneda, dinero } from "@/lib/formato";
-import type { Categoria, Moneda, Perfil, Tarjeta } from "@/lib/tipos";
+import type { Categoria, MetodoPago, Moneda, Perfil, Tarjeta } from "@/lib/tipos";
 import { actualizarPerfil, guardarCategoria, guardarMetodo, guardarTarjeta } from "./acciones";
 
 export function FormPerfil({ perfil, monedas }: { perfil: Perfil; monedas: Moneda[] }) {
@@ -103,89 +103,150 @@ export function FormCategoria({ categoria, tipo }: { categoria?: Categoria; tipo
     if (estado?.ok && !categoria) ref.current?.reset();
   }, [estado, categoria]);
   const sufijo = categoria?.id ?? tipo;
+  // Si el servidor rechaza los datos, el formulario se vuelve a montar con lo escrito en lugar de vaciarse.
+  const nombre = estado?.valores?.nombre ?? categoria?.nombre;
   return (
-    <form ref={ref} action={accion} className="space-y-3">
+    <form key={estado?.valores ? JSON.stringify(estado.valores) : "guardado"} ref={ref} action={accion} className="space-y-3">
       {estado?.error && <Alerta>{estado.error}</Alerta>}
+      {estado?.ok && <Alerta tipo="ok">{estado.ok}</Alerta>}
       {categoria && <input type="hidden" name="id" value={categoria.id} />}
-      {tipo && <input type="hidden" name="tipo" value={tipo} />}
+      <input type="hidden" name="tipo" value={categoria?.tipo ?? tipo} />
       <input type="hidden" name="color" value={color} />
       <div className="flex gap-2">
         <label htmlFor={`nombre-${sufijo}`} className="sr-only">Nombre</label>
         <input
           id={`nombre-${sufijo}`}
           name="nombre"
-          defaultValue={categoria?.nombre}
+          defaultValue={nombre}
           placeholder="Nueva categoría"
           required
           maxLength={40}
           className="campo"
         />
-        <BotonEnviar pendiente="…">{categoria ? "Guardar" : "Agregar"}</BotonEnviar>
+        <BotonEnviar pendiente="…" className="min-h-11">
+          {categoria ? "Guardar" : "Agregar"}
+        </BotonEnviar>
       </div>
-      <fieldset className="flex flex-wrap gap-2">
+      <fieldset className="flex flex-wrap gap-1">
         <legend className="sr-only">Color</legend>
         {COLORES.map((c) => (
+          // Área táctil de 44 px; el círculo visible sigue siendo de 28 px.
           <button
             key={c}
             type="button"
             onClick={() => setColor(c)}
             aria-label={`Color ${c}`}
             aria-pressed={color === c}
-            className="size-7 rounded-full ring-offset-2 aria-pressed:ring-2 aria-pressed:ring-texto ring-offset-superficie"
-            style={{ backgroundColor: c }}
-          />
+            className="group grid size-11 place-items-center rounded-full"
+          >
+            <span
+              className="size-7 rounded-full ring-offset-2 ring-offset-superficie group-aria-pressed:ring-2 group-aria-pressed:ring-texto"
+              style={{ backgroundColor: c }}
+            />
+          </button>
         ))}
       </fieldset>
     </form>
   );
 }
 
-export function FormMetodo() {
+/** Formulario para agregar un método de pago o, si recibe uno, para cambiarle el nombre. */
+export function FormMetodo({ metodo }: { metodo?: MetodoPago }) {
   const [estado, accion] = useActionState(guardarMetodo, undefined);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (estado?.ok) ref.current?.reset();
-  }, [estado]);
+    if (estado?.ok && !metodo) ref.current?.reset();
+  }, [estado, metodo]);
+  const sufijo = metodo?.id ?? "nuevo";
+  const valores = estado?.valores ?? { nombre: metodo?.nombre ?? "", tipo: "debito" };
   return (
-    <form ref={ref} action={accion} className="space-y-3">
+    <form key={estado?.valores ? JSON.stringify(estado.valores) : "guardado"} ref={ref} action={accion} className="space-y-3">
       {estado?.error && <Alerta>{estado.error}</Alerta>}
       {estado?.ok && <Alerta tipo="ok">{estado.ok}</Alerta>}
-      <Campo etiqueta="Nombre" htmlFor="nombre-metodo">
-        <input id="nombre-metodo" name="nombre" placeholder="Ej. Débito BCP" required maxLength={60} className="campo" />
+      {metodo && <input type="hidden" name="id" value={metodo.id} />}
+      <Campo etiqueta="Nombre" htmlFor={`nombre-metodo-${sufijo}`}>
+        <input
+          id={`nombre-metodo-${sufijo}`}
+          name="nombre"
+          defaultValue={valores.nombre}
+          placeholder="Ej. Débito BCP"
+          required
+          maxLength={60}
+          className="campo"
+        />
       </Campo>
-      <Campo etiqueta="Tipo" htmlFor="tipo-metodo" ayuda="Las tarjetas de crédito se agregan desde “Tarjetas de crédito”.">
-        <select id="tipo-metodo" name="tipo" className="campo" defaultValue="debito">
-          <option value="efectivo">Efectivo</option>
-          <option value="debito">Tarjeta de débito</option>
-          <option value="billetera">Billetera digital</option>
-          <option value="transferencia">Transferencia</option>
-        </select>
-      </Campo>
-      <BotonEnviar className="w-full">Agregar método</BotonEnviar>
+      {!metodo && (
+        <Campo etiqueta="Tipo" htmlFor="tipo-metodo" ayuda="Las tarjetas de crédito se agregan desde “Tarjetas de crédito”.">
+          <select id="tipo-metodo" name="tipo" className="campo" defaultValue={valores.tipo || "debito"}>
+            <option value="efectivo">Efectivo</option>
+            <option value="debito">Tarjeta de débito</option>
+            <option value="billetera">Billetera digital</option>
+            <option value="transferencia">Transferencia</option>
+          </select>
+        </Campo>
+      )}
+      <BotonEnviar className="w-full min-h-11">{metodo ? "Guardar nombre" : "Agregar método"}</BotonEnviar>
     </form>
   );
 }
 
+/** Los datos guardados de la tarjeta como texto, para los valores iniciales del formulario. */
+function valoresDe(t?: Tarjeta): Record<string, string> {
+  return {
+    alias: t?.alias ?? "",
+    entidad_bancaria: t?.entidad_bancaria ?? "",
+    ultimos_digitos: t?.ultimos_digitos ?? "",
+    linea_credito: t?.linea_credito != null ? String(t.linea_credito) : "",
+    tea_pct: t ? String(t.tea_pct) : "",
+    dia_corte: t ? String(t.dia_corte) : "",
+    dia_pago: t ? String(t.dia_pago) : "",
+  };
+}
+
 export function FormTarjeta({ tarjeta }: { tarjeta?: Tarjeta }) {
   const [estado, accion] = useActionState(guardarTarjeta, undefined);
+  // Si el servidor rechaza los datos, el formulario se vuelve a montar con lo escrito en lugar de vaciarse.
+  const v = estado?.valores ?? valoresDe(tarjeta);
   return (
-    <form action={accion} className="space-y-4">
+    <form key={JSON.stringify(v)} action={accion} className="space-y-4">
       {estado?.error && <Alerta>{estado.error}</Alerta>}
       {tarjeta && <input type="hidden" name="id" value={tarjeta.id} />}
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Nombre" htmlFor="alias">
-          <input id="alias" name="alias" defaultValue={tarjeta?.alias} placeholder="Visa Oro" required maxLength={40} className="campo" />
+          <input id="alias" name="alias" defaultValue={v.alias} placeholder="Visa Oro" required maxLength={40} className="campo" />
         </Campo>
         <Campo etiqueta="Banco" htmlFor="entidad_bancaria">
-          <input id="entidad_bancaria" name="entidad_bancaria" defaultValue={tarjeta?.entidad_bancaria} placeholder="BCP" required maxLength={60} className="campo" />
+          <input id="entidad_bancaria" name="entidad_bancaria" defaultValue={v.entidad_bancaria} placeholder="BCP" required maxLength={60} className="campo" />
         </Campo>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Campo etiqueta="Últimos 4 dígitos" htmlFor="ultimos_digitos">
-          <input id="ultimos_digitos" name="ultimos_digitos" defaultValue={tarjeta?.ultimos_digitos ?? ""} inputMode="numeric" pattern="\d{4}" maxLength={4} className="campo" />
+        {/* Sin límite de caracteres: el navegador recortaría en silencio un número completo pegado aquí. */}
+        <Campo etiqueta="Últimos 4 dígitos" htmlFor="ultimos_digitos" ayuda="Nunca el número completo.">
+          <input
+            id="ultimos_digitos"
+            name="ultimos_digitos"
+            defaultValue={v.ultimos_digitos}
+            inputMode="numeric"
+            pattern="\d{4}"
+            title="Solo los últimos 4 dígitos de la tarjeta"
+            autoComplete="off"
+            required
+            className="campo"
+          />
         </Campo>
         <Campo etiqueta="Línea de crédito" htmlFor="linea_credito">
-          <input id="linea_credito" name="linea_credito" defaultValue={tarjeta?.linea_credito ?? ""} type="number" min={0} step="0.01" inputMode="decimal" className="campo" />
+          <input
+            id="linea_credito"
+            name="linea_credito"
+            defaultValue={v.linea_credito}
+            type="number"
+            min="0.01"
+            max="9999999999.99"
+            step="0.01"
+            inputMode="decimal"
+            required
+            className="campo"
+          />
         </Campo>
       </div>
       <Campo
@@ -193,17 +254,17 @@ export function FormTarjeta({ tarjeta }: { tarjeta?: Tarjeta }) {
         htmlFor="tea_pct"
         ayuda="Tasa Efectiva Anual que informa tu banco. Se propone al registrar compras en cuotas; puedes cambiarla en cada compra."
       >
-        <input id="tea_pct" name="tea_pct" defaultValue={tarjeta?.tea_pct ?? ""} type="number" min={0} max={999} step="0.01" inputMode="decimal" required className="campo" />
+        <input id="tea_pct" name="tea_pct" defaultValue={v.tea_pct} type="number" min={0} max={999} step="0.01" inputMode="decimal" required className="campo" />
       </Campo>
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Día de corte" htmlFor="dia_corte">
-          <input id="dia_corte" name="dia_corte" defaultValue={tarjeta?.dia_corte ?? ""} type="number" min={1} max={31} required inputMode="numeric" className="campo" />
+          <input id="dia_corte" name="dia_corte" defaultValue={v.dia_corte} type="number" min={1} max={31} required inputMode="numeric" className="campo" />
         </Campo>
         <Campo etiqueta="Día de pago" htmlFor="dia_pago">
-          <input id="dia_pago" name="dia_pago" defaultValue={tarjeta?.dia_pago ?? ""} type="number" min={1} max={31} required inputMode="numeric" className="campo" />
+          <input id="dia_pago" name="dia_pago" defaultValue={v.dia_pago} type="number" min={1} max={31} required inputMode="numeric" className="campo" />
         </Campo>
       </div>
-      <BotonEnviar className="w-full">{tarjeta ? "Guardar cambios" : "Agregar tarjeta"}</BotonEnviar>
+      <BotonEnviar className="w-full min-h-11">{tarjeta ? "Guardar cambios" : "Agregar tarjeta"}</BotonEnviar>
     </form>
   );
 }

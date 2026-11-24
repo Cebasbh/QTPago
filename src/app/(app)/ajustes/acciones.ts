@@ -4,13 +4,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { EstadoAccion } from "@/lib/tipos";
-import { ErrorValidacion, esUuid, mensajeError, nombrePersona, numero, numeroReq, opcion, texto } from "@/lib/validacion";
+import { ErrorValidacion, esUuid, mensajeError, nombrePersona, numeroReq, opcion, texto } from "@/lib/validacion";
 
 const TIPOS_METODO = ["efectivo", "debito", "billetera", "transferencia"] as const;
 
 function refrescar() {
   revalidatePath("/", "layout");
 }
+
+/** Lo que el usuario escribió en esos campos, tal cual, para volver a pintarlo si el servidor rechaza los datos. */
+function loEscrito<C extends string>(fd: FormData, campos: readonly C[]): Record<C, string> {
+  return Object.fromEntries(campos.map((c) => [c, String(fd.get(c) ?? "")])) as Record<C, string>;
+}
+
+/** Error de Postgres cuando un índice único rechaza un nombre repetido. */
+const esRepetido = (e: unknown) => (e as { code?: string } | null)?.code === "23505";
 
 // ---------- RF2 · Cuenta (HU02) ----------
 const CAMPOS_PERFIL = ["nombres", "apellidos", "moneda_codigo"] as const;
@@ -64,15 +72,19 @@ export async function actualizarPerfil(_: EstadoAccion, fd: FormData): Promise<E
 }
 
 // ---------- RF3.1 · Categorías ----------
+const CAMPOS_CATEGORIA = ["nombre", "color"] as const;
+
 export async function guardarCategoria(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  // Fuera del try: sin sesión, requerirUsuario lanza la redirección a /login y el catch no debe atraparla.
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
   try {
-    const { supabase } = await requerirUsuario();
-    const id = String(fd.get("id") ?? "");
     const nombre = texto(fd, "nombre", { requerido: true, max: 40, etiqueta: "El nombre" });
     const color = String(fd.get("color") ?? "#64748b");
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) return { error: "Color inválido." };
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) throw new ErrorValidacion("Color inválido.");
     if (id) {
-      if (!esUuid(id)) return { error: "Categoría inválida." };
+      if (!esUuid(id)) throw new ErrorValidacion("Categoría inválida.");
+      // Solo nombre y color: si cambiara el tipo, sus movimientos pasarían de gastos a ingresos.
       const { error } = await supabase.from("categorias").update({ nombre, color }).eq("id", id);
       if (error) throw error;
     } else {
@@ -80,11 +92,13 @@ export async function guardarCategoria(_: EstadoAccion, fd: FormData): Promise<E
       const { error } = await supabase.from("categorias").insert({ nombre, color, tipo });
       if (error) throw error;
     }
-    refrescar();
-    return { ok: id ? "Categoría actualizada." : "Categoría creada." };
   } catch (e) {
-    return { error: mensajeError(e) };
+    const lista = fd.get("tipo") === "ingreso" ? "Ingresos" : "Gastos";
+    const error = esRepetido(e) ? `Ya tienes una categoría con ese nombre en ${lista}.` : mensajeError(e);
+    return { error, valores: loEscrito(fd, CAMPOS_CATEGORIA) };
   }
+  refrescar();
+  return { ok: id ? "Categoría actualizada." : "Categoría creada." };
 }
 
 export async function alternarCategoria(fd: FormData) {
@@ -96,18 +110,30 @@ export async function alternarCategoria(fd: FormData) {
 }
 
 // ---------- RF3.3 · Métodos de pago ----------
+const CAMPOS_METODO = ["nombre", "tipo"] as const;
+
+/** Agrega un método de pago o, si llega su id, le cambia el nombre. */
 export async function guardarMetodo(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
   try {
-    const { supabase } = await requerirUsuario();
     const nombre = texto(fd, "nombre", { requerido: true, max: 60, etiqueta: "El nombre" });
-    const tipo = opcion(fd, "tipo", TIPOS_METODO, "El tipo");
-    const { error } = await supabase.from("metodos_pago").insert({ nombre, tipo });
-    if (error) throw error;
-    refrescar();
-    return { ok: "Método de pago agregado." };
+    if (id) {
+      if (!esUuid(id)) throw new ErrorValidacion("Método de pago inválido.");
+      // El tipo no cambia, y el método de una tarjeta toma su nombre de la tarjeta.
+      const { error } = await supabase.from("metodos_pago").update({ nombre }).eq("id", id).neq("tipo", "credito");
+      if (error) throw error;
+    } else {
+      const tipo = opcion(fd, "tipo", TIPOS_METODO, "El tipo");
+      const { error } = await supabase.from("metodos_pago").insert({ nombre, tipo });
+      if (error) throw error;
+    }
   } catch (e) {
-    return { error: mensajeError(e) };
+    const error = esRepetido(e) ? "Ya tienes un método de pago con ese nombre." : mensajeError(e);
+    return { error, valores: loEscrito(fd, CAMPOS_METODO) };
   }
+  refrescar();
+  return { ok: id ? "Método de pago actualizado." : "Método de pago agregado." };
 }
 
 export async function alternarMetodo(fd: FormData) {
@@ -124,37 +150,68 @@ export async function alternarMetodo(fd: FormData) {
 }
 
 // ---------- RF3.2 · Tarjetas de crédito ----------
+const CAMPOS_TARJETA = ["alias", "entidad_bancaria", "ultimos_digitos", "linea_credito", "tea_pct", "dia_corte", "dia_pago"] as const;
+/** Lo más que admite la columna linea_credito, numeric(12,2). */
+const MAX_LINEA = 9_999_999_999.99;
+
+function ultimosDigitos(fd: FormData): string {
+  const v = String(fd.get("ultimos_digitos") ?? "").trim();
+  if (!v) throw new ErrorValidacion("Los últimos 4 dígitos son obligatorios.");
+  if (!/^\d{4}$/.test(v)) throw new ErrorValidacion("Los últimos dígitos deben ser 4 números.");
+  return v;
+}
+
+function lineaCredito(fd: FormData): number {
+  if (!String(fd.get("linea_credito") ?? "").trim()) throw new ErrorValidacion("La línea de crédito es obligatoria.");
+  const n = numeroReq(fd, "linea_credito", { etiqueta: "La línea de crédito" });
+  if (!(n > 0)) throw new ErrorValidacion("La línea de crédito debe ser mayor a 0.");
+  if (n > MAX_LINEA) throw new ErrorValidacion("La línea de crédito no puede superar 9,999,999,999.99.");
+  // Redondear a 2 decimales devuelve el mismo número solo si no tenía más de 2.
+  if (Number(n.toFixed(2)) !== n) throw new ErrorValidacion("La línea de crédito admite como máximo 2 decimales.");
+  return n;
+}
+
+function tea(fd: FormData): number {
+  if (!String(fd.get("tea_pct") ?? "").trim()) throw new ErrorValidacion("La TEA es obligatoria.");
+  return numeroReq(fd, "tea_pct", { min: 0, max: 999, etiqueta: "La TEA" });
+}
+
 export async function guardarTarjeta(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
-  let destino: string;
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
+  let alias = "";
   try {
-    const { supabase } = await requerirUsuario();
-    const id = String(fd.get("id") ?? "");
-    const ultimos = texto(fd, "ultimos_digitos", { max: 4 });
-    if (ultimos && !/^\d{4}$/.test(ultimos)) return { error: "Los últimos dígitos deben ser 4 números." };
+    alias = texto(fd, "alias", { requerido: true, max: 40, etiqueta: "El nombre de la tarjeta" });
+    // De la tarjeta solo se guardan el banco y los últimos 4 dígitos, nunca el número completo ni el código de seguridad.
     const datos = {
-      alias: texto(fd, "alias", { requerido: true, max: 40, etiqueta: "El nombre de la tarjeta" }),
+      alias,
       entidad_bancaria: texto(fd, "entidad_bancaria", { requerido: true, max: 60, etiqueta: "El banco" }),
-      ultimos_digitos: ultimos || null,
-      linea_credito: numero(fd, "linea_credito", { min: 0, opcional: true, etiqueta: "La línea de crédito" }),
-      tea_pct: numeroReq(fd, "tea_pct", { min: 0, max: 999, etiqueta: "La TEA" }),
+      ultimos_digitos: ultimosDigitos(fd),
+      linea_credito: lineaCredito(fd),
+      tea_pct: tea(fd),
       dia_corte: numeroReq(fd, "dia_corte", { min: 1, max: 31, entero: true, etiqueta: "El día de corte" }),
       dia_pago: numeroReq(fd, "dia_pago", { min: 1, max: 31, entero: true, etiqueta: "El día de pago" }),
     };
     if (id) {
-      if (!esUuid(id)) return { error: "Tarjeta inválida." };
+      if (!esUuid(id)) throw new ErrorValidacion("Tarjeta inválida.");
       const { error } = await supabase.from("tarjetas").update(datos).eq("id", id);
       if (error) throw error;
-      destino = `/tarjetas/${id}`;
     } else {
-      const { data, error } = await supabase.from("tarjetas").insert(datos).select("id").single();
+      const { error } = await supabase.from("tarjetas").insert(datos);
       if (error) throw error;
-      destino = `/tarjetas/${data.id}`;
     }
   } catch (e) {
-    return { error: mensajeError(e) };
+    const valores = loEscrito(fd, CAMPOS_TARJETA);
+    // Lo que no son 4 números podría ser el número completo de la tarjeta: no se devuelve al navegador.
+    if (!/^\d{4}$/.test(valores.ultimos_digitos.trim())) valores.ultimos_digitos = "";
+    // El método de pago de la tarjeta se llama «Tarjeta» más su nombre, y en una cuenta no se repite.
+    const error = esRepetido(e)
+      ? `Ya tienes un método de pago llamado «Tarjeta ${alias}». Usa otro nombre para la tarjeta.`
+      : mensajeError(e);
+    return { error, valores };
   }
   refrescar();
-  redirect(destino);
+  redirect("/ajustes/tarjetas");
 }
 
 export async function alternarTarjeta(fd: FormData) {
