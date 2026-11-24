@@ -468,8 +468,8 @@ async function pruebas() {
   ok(quedanMovs === 0 && quedanTarjetas === 0, "Los movimientos y la tarjeta de prueba se borraron");
 
   // Aislamiento y permisos en la API de datos (CA-02.13 y CA-02.14). CP-02.33 y CP-02.34 (permisos por columna
-  // y máximo de 60 caracteres en la BD) se prueban en supabase/tests/bd.test.mjs: dependen de la migración 0002,
-  // que no está aplicada en el Supabase del equipo (riesgos aceptados R-02.3 y R-02.4).
+  // y máximo de 60 caracteres en la BD) no se prueban: la migración que los cubría se retiró sin aplicarse
+  // (riesgos aceptados R-02.3 y R-02.4).
   const { count: propios } = await apiCon(cuenta.token).from("perfiles").select("*", { count: "exact", head: true });
   const { count: anonimos } = await apiCon(null).from("perfiles").select("*", { count: "exact", head: true });
   ok(propios === 1 && anonimos === 0, "CP-02.30 con su token el usuario solo ve su perfil; sin sesión no se ve ninguno");
