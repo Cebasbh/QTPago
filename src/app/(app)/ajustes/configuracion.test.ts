@@ -1,6 +1,10 @@
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EstadoAccion } from "@/lib/tipos";
-import { guardarCategoria, guardarMetodo, guardarTarjeta } from "./acciones";
+import { eliminarCategoria, eliminarMetodo, guardarCategoria, guardarMetodo, guardarTarjeta } from "./acciones";
+import PaginaCategorias from "./categorias/page";
+import PaginaMetodos from "./metodos/page";
 
 // Configuración financiera: las acciones de categorías, métodos de pago y tarjetas se prueban por sus entradas y
 // salidas, con dobles de Supabase y de Next. El doble anota cada escritura con sus filtros.
@@ -13,13 +17,21 @@ const h = vi.hoisted(() => {
     }
   }
   type Falla = null | { code?: string; message?: string };
-  type Escritura = { tabla: string; op: "insert" | "update"; datos: Record<string, unknown>; filtros: string[] };
-  const bd = { error: null as Falla, escrituras: [] as Escritura[], sinSesion: false };
+  type Escritura = { tabla: string; op: "insert" | "update" | "delete"; datos: Record<string, unknown>; filtros: string[] };
+  const bd = {
+    error: null as Falla,
+    escrituras: [] as Escritura[],
+    sinSesion: false,
+    /** Lo que devuelve la lectura de cada tabla. */
+    lecturas: {} as Record<string, unknown[]>,
+  };
+  const listas = { categorias: [] as unknown[], metodos: [] as unknown[] };
   /** Consulta que se puede esperar directamente o seguir encadenando, como las de supabase-js. */
   function consulta(escritura: Escritura) {
     const ejecutar = () => {
       bd.escrituras.push(escritura);
-      return { data: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, error: bd.error };
+      const fila = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" };
+      return { data: escritura.op === "delete" ? [fila] : fila, error: bd.error };
     };
     const encadenable = {
       eq: (columna: string, valor: string) => (escritura.filtros.push(`${columna} = ${valor}`), encadenable),
@@ -35,22 +47,33 @@ const h = vi.hoisted(() => {
     from: (tabla: string) => ({
       insert: (datos: Record<string, unknown>) => consulta({ tabla, op: "insert", datos, filtros: [] }),
       update: (datos: Record<string, unknown>) => consulta({ tabla, op: "update", datos, filtros: [] }),
+      delete: () => consulta({ tabla, op: "delete", datos: {}, filtros: [] }),
+      select: async () => ({ data: bd.lecturas[tabla] ?? [], error: null }),
     }),
   };
-  return { Redireccion, bd, supabase };
+  return { Redireccion, bd, listas, supabase };
 });
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({
   requerirUsuario: async () => {
     if (h.bd.sinSesion) throw new h.Redireccion("/login");
     return { supabase: h.supabase, userId: "uid-de-la-sesion", email: "ana@ejemplo.com" };
   },
 }));
+vi.mock("@/lib/datos", () => ({
+  obtenerCategorias: async () => h.listas.categorias,
+  obtenerMetodos: async () => h.listas.metodos,
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({
   redirect: (destino: string) => {
     throw new h.Redireccion(destino);
   },
+}));
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...resto }: { href: string; children: ReactNode }) => createElement("a", { href, ...resto }, children),
+  useLinkStatus: () => ({ pending: false }),
 }));
 
 type Accion = (estado: EstadoAccion, fd: FormData) => Promise<EstadoAccion>;
@@ -83,6 +106,7 @@ beforeEach(() => {
   h.bd.error = null;
   h.bd.escrituras = [];
   h.bd.sinSesion = false;
+  h.bd.lecturas = {};
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -236,6 +260,69 @@ describe("Métodos de pago", () => {
       error: "Ya tienes un método de pago con ese nombre.",
       valores: { nombre: "Efectivo", tipo: "" },
     });
+  });
+});
+
+describe("Eliminar o desactivar según el uso", () => {
+  it("borra una categoría o un método que nunca se usó; lo usado no se borra y se explica que se puede desactivar", async () => {
+    expect((await ejecutar(eliminarCategoria, { id: ID })).estado).toEqual({ ok: "Categoría eliminada." });
+    expect((await ejecutar(eliminarMetodo, { id: ID })).estado).toEqual({ ok: "Método de pago eliminado." });
+    // El método de una tarjeta no se borra desde aquí: va con su tarjeta.
+    expect(h.bd.escrituras).toEqual([
+      { tabla: "categorias", op: "delete", datos: {}, filtros: [`id = ${ID}`] },
+      { tabla: "metodos_pago", op: "delete", datos: {}, filtros: [`id = ${ID}`, "tipo <> credito"] },
+    ]);
+    // Clave foránea: un movimiento o un gasto fijo todavía lo usa.
+    h.bd.error = { code: "23503" };
+    expect((await ejecutar(eliminarCategoria, { id: ID })).estado?.error).toBe(
+      "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarla.",
+    );
+    expect((await ejecutar(eliminarMetodo, { id: ID })).estado?.error).toBe(
+      "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarlo.",
+    );
+  });
+
+  it("solo lo que nunca se usó muestra Eliminar, y avisa si un gasto fijo activo lo sigue usando", async () => {
+    const uso = (movimientos: number, gastos_fijos: { descripcion: string; activo: boolean }[] = []) => ({
+      movimientos: [{ count: movimientos }],
+      gastos_fijos,
+    });
+    /** El elemento de la lista que muestra ese nombre. */
+    const fila = (html: string, nombre: string) => html.split("<li").find((li) => li.includes(`>${nombre}</`)) ?? "";
+
+    h.listas.categorias = [
+      { id: "c1", nombre: "Transporte", tipo: "gasto", color: "#0ea5e9", activo: true },
+      { id: "c2", nombre: "Viajes", tipo: "gasto", color: "#f97316", activo: false },
+    ];
+    h.bd.lecturas.categorias = [
+      { id: "c1", ...uso(3, [{ descripcion: "Pasaje mensual", activo: true }, { descripcion: "Taxi", activo: false }]) },
+      { id: "c2", ...uso(0) },
+    ];
+    const categorias = renderToStaticMarkup(await PaginaCategorias());
+    const transporte = fila(categorias, "Transporte");
+    expect(transporte).toContain("Usada en 3 movimientos y 2 gastos fijos. Puedes desactivarla, pero no eliminarla.");
+    expect(transporte).toContain("Sigue activa en el gasto fijo «Pasaje mensual»: desactivarla no lo detiene.");
+    expect(transporte).not.toContain("Sí, eliminar");
+    // Desactivada y sin uso: se puede reactivar o eliminar.
+    const viajes = fila(categorias, "Viajes");
+    expect(viajes).toContain("Sin movimientos ni gastos fijos: puedes eliminarla.");
+    expect(viajes).toContain("¿Eliminar «Viajes»? No se puede deshacer.");
+    expect(viajes).toContain("Sí, eliminar");
+
+    h.listas.metodos = [
+      { id: "m1", nombre: "Caja chica", tipo: "efectivo", tarjeta_id: null, activo: true },
+      { id: "m2", nombre: "Plin", tipo: "billetera", tarjeta_id: null, activo: true },
+      { id: "m3", nombre: "Tarjeta Visa", tipo: "credito", tarjeta_id: "t1", activo: true },
+    ];
+    h.bd.lecturas.metodos_pago = [{ id: "m1", ...uso(1) }, { id: "m2", ...uso(0) }, { id: "m3", ...uso(0) }];
+    const metodos = renderToStaticMarkup(await PaginaMetodos());
+    expect(fila(metodos, "Caja chica")).toContain("Usado en 1 movimiento. Puedes desactivarlo, pero no eliminarlo.");
+    expect(fila(metodos, "Caja chica")).not.toContain("Sí, eliminar");
+    expect(fila(metodos, "Plin")).toContain("Sin movimientos ni gastos fijos: puedes eliminarlo.");
+    expect(fila(metodos, "Plin")).toContain("Sí, eliminar");
+    // El método de una tarjeta se maneja desde su tarjeta.
+    expect(fila(metodos, "Tarjeta Visa")).toContain("Desde su tarjeta");
+    expect(fila(metodos, "Tarjeta Visa")).not.toContain("Sí, eliminar");
   });
 });
 
