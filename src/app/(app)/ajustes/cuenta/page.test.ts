@@ -21,6 +21,7 @@ vi.mock("@/lib/datos", () => ({
     { codigo: "PEN", nombre: "Sol peruano", simbolo: "S/" },
   ],
 }));
+vi.mock("./acciones", () => ({ cambiarClave: vi.fn() }));
 vi.mock("../acciones", () => ({ actualizarPerfil: vi.fn(), guardarCategoria: vi.fn(), guardarMetodo: vi.fn(), guardarTarjeta: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ajustes/cuenta", redirect: vi.fn() }));
 vi.mock("next/link", () => ({
@@ -68,9 +69,15 @@ describe("Mi cuenta · campos y área táctil (CA-02.7, CA-02.15, CA-02.23)", ()
   });
 });
 
-describe("Mi cuenta · fecha de registro", () => {
+describe("Mi cuenta · fecha de registro y secciones", () => {
   it("muestra «Miembro desde» con el día del alta en Lima", async () => {
     const html = await pintar();
     expect(html).toMatch(/<dt\b[^>]*>Miembro desde<\/dt>\s*<dd\b[^>]*>16 de noviembre de 2026<\/dd>/);
+  });
+
+  it("Mi cuenta reúne datos y contraseña, en ese orden", async () => {
+    const html = await pintar();
+    const titulos = [...html.matchAll(/<h2\b[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
+    expect(titulos).toEqual(["Datos personales", "Contraseña"]);
   });
 });

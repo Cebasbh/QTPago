@@ -1,0 +1,196 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cambiarClave } from "./acciones";
+
+// Mi cuenta: cambio de contraseña. Dobles de Supabase y de Next:
+// cada acción se prueba por lo que escribe, lo que borra y lo que responde.
+const h = vi.hoisted(() => {
+  class Redireccion extends Error {
+    destino: string;
+    constructor(destino: string) {
+      super(`NEXT_REDIRECT ${destino}`);
+      this.destino = destino;
+    }
+  }
+  type Falla = null | { code?: string; message: string };
+  const bd = {
+    sinSesion: false,
+    fotoRuta: null as string | null,
+    archivos: [] as string[],
+    errorSubida: null as Falla,
+    errorBorrado: null as Falla,
+    errorLista: null as Falla,
+    errorPerfil: null as Falla,
+    errorClave: null as Falla,
+    errorRpc: null as Falla,
+    claveCorrecta: "frase actual muy larga",
+    // Lo que hizo cada acción, en orden
+    pasos: [] as string[],
+    subidas: [] as { ruta: string; tipo?: string; bytes: number }[],
+    borrados: [] as string[][],
+    escrituras: [] as { datos: Record<string, unknown>; filtro: [string, string] }[],
+  };
+  // Sesión abierta con la contraseña recién escrita: la base de datos solo deja eliminar la cuenta con ella.
+  const temporal = {
+    auth: {
+      updateUser: vi.fn(async (datos: { password: string }) => {
+        bd.pasos.push(`cambiar clave (sesión verificada)`);
+        void datos;
+        return { data: {}, error: bd.errorClave };
+      }),
+    },
+    rpc: async (funcion: string) => {
+      bd.pasos.push(`rpc ${funcion} (sesión verificada)`);
+      return { data: null, error: bd.errorRpc };
+    },
+  };
+  const cerrarTemporal = vi.fn(async () => {
+    bd.pasos.push("cerrar sesión verificada");
+  });
+  const supabase = {
+    from: (tabla: string) => ({
+      select: () => ({
+        eq: () => ({ single: async () => ({ data: { foto_ruta: bd.fotoRuta }, error: null }) }),
+      }),
+      update: (datos: Record<string, unknown>) => ({
+        eq: async (columna: string, valor: string) => {
+          bd.pasos.push(`actualizar ${tabla}`);
+          bd.escrituras.push({ datos, filtro: [columna, valor] });
+          return { error: bd.errorPerfil };
+        },
+      }),
+    }),
+    storage: {
+      from: (cubeta: string) => ({
+        upload: async (ruta: string, archivo: Uint8Array, opciones?: { contentType?: string }) => {
+          bd.pasos.push(`subir a ${cubeta}`);
+          bd.subidas.push({ ruta, tipo: opciones?.contentType, bytes: archivo.byteLength });
+          return { data: bd.errorSubida ? null : { path: ruta }, error: bd.errorSubida };
+        },
+        remove: async (rutas: string[]) => {
+          bd.pasos.push(`borrar de ${cubeta}`);
+          bd.borrados.push(rutas);
+          return { data: [], error: bd.errorBorrado };
+        },
+        list: async (carpeta: string) => {
+          bd.pasos.push(`listar ${cubeta}/${carpeta}`);
+          return { data: bd.errorLista ? null : bd.archivos.map((name) => ({ name })), error: bd.errorLista };
+        },
+      }),
+    },
+    rpc: async (funcion: string) => {
+      bd.pasos.push(`rpc ${funcion}`);
+      return { data: null, error: bd.errorRpc };
+    },
+    auth: {
+      signOut: async (opciones?: { scope?: string }) => {
+        bd.pasos.push(`cerrar sesiones ${opciones?.scope ?? "global"}`);
+        return { error: null };
+      },
+    },
+  };
+  const verificar = vi.fn(async (correo: string, clave: string) => {
+    bd.pasos.push(`verificar ${correo}`);
+    return clave === bd.claveCorrecta
+      ? { cliente: temporal, cerrar: cerrarTemporal }
+      : { error: { code: "invalid_credentials", message: "Invalid login credentials" } };
+  });
+  return { Redireccion, bd, supabase, temporal, cerrarTemporal, verificar, revalidar: vi.fn() };
+});
+
+vi.mock("@/lib/supabase/server", () => ({
+  requerirUsuario: async () => {
+    if (h.bd.sinSesion) throw new h.Redireccion("/login");
+    return { supabase: h.supabase, userId: "uid-1", email: "ana@ejemplo.com" };
+  },
+}));
+vi.mock("./verificar", () => ({ abrirSesionVerificada: h.verificar }));
+vi.mock("next/cache", () => ({ revalidatePath: h.revalidar }));
+vi.mock("next/navigation", () => ({
+  redirect: (destino: string) => {
+    throw new h.Redireccion(destino);
+  },
+}));
+
+type Accion = (estado: undefined, fd: FormData) => Promise<unknown>;
+async function ejecutar(accion: Accion, campos: Record<string, string | File>) {
+  const fd = new FormData();
+  for (const [nombre, valor] of Object.entries(campos)) fd.append(nombre, valor);
+  try {
+    return { estado: (await accion(undefined, fd)) as Record<string, unknown> };
+  } catch (e) {
+    if (e instanceof h.Redireccion) return { destino: e.destino };
+    throw e;
+  }
+}
+const NUEVA = "otra frase bastante larga";
+const claves = (actual: string, nueva = NUEVA, repetida = nueva) => ({ clave_actual: actual, clave_nueva: nueva, clave_nueva2: repetida });
+
+beforeEach(() => {
+  Object.assign(h.bd, {
+    sinSesion: false, fotoRuta: null, archivos: [], errorSubida: null, errorBorrado: null, errorLista: null,
+    errorPerfil: null, errorClave: null, errorRpc: null, pasos: [], subidas: [], borrados: [], escrituras: [],
+  });
+  h.verificar.mockClear();
+  h.temporal.auth.updateUser.mockClear();
+  h.cerrarTemporal.mockClear();
+  h.revalidar.mockClear();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("Cambiar contraseña", () => {
+  it("con la contraseña actual correcta, cambia la clave con una sesión recién verificada y cierra las demás sesiones", async () => {
+    const r = await ejecutar(cambiarClave, claves(h.bd.claveCorrecta));
+    expect(r.estado).toEqual({ ok: "Contraseña actualizada. Cerramos tu sesión en los demás dispositivos." });
+    expect(h.verificar).toHaveBeenCalledWith("ana@ejemplo.com", h.bd.claveCorrecta);
+    expect(h.temporal.auth.updateUser).toHaveBeenCalledWith({ password: NUEVA });
+    expect(h.bd.pasos).toEqual([
+      "verificar ana@ejemplo.com",
+      "cambiar clave (sesión verificada)",
+      "cerrar sesión verificada",
+      "cerrar sesiones others",
+    ]);
+  });
+
+  it("la nueva contraseña cumple la misma regla que el registro (mínimo 15 caracteres) aunque Supabase acepte menos", async () => {
+    const corta = await ejecutar(cambiarClave, claves(h.bd.claveCorrecta, "catorce letras"));
+    expect(corta.estado).toEqual({ error: "La contraseña debe tener al menos 15 caracteres." });
+    const distinta = await ejecutar(cambiarClave, claves(h.bd.claveCorrecta, NUEVA, NUEVA + "!"));
+    expect(distinta.estado).toEqual({ error: "Las contraseñas no coinciden." });
+    const igual = await ejecutar(cambiarClave, claves(h.bd.claveCorrecta, h.bd.claveCorrecta));
+    expect(igual.estado).toEqual({ error: "La nueva contraseña debe ser distinta de la actual." });
+    expect(h.verificar).not.toHaveBeenCalled();
+    expect(h.temporal.auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("con la contraseña actual vacía o incorrecta no cambia nada", async () => {
+    const vacia = await ejecutar(cambiarClave, claves(""));
+    expect(vacia.estado).toEqual({ error: "Escribe tu contraseña actual." });
+    expect(h.verificar).not.toHaveBeenCalled();
+    const mala = await ejecutar(cambiarClave, claves("no es la actual"));
+    expect(mala.estado).toEqual({ error: "La contraseña actual no es correcta." });
+    expect(h.temporal.auth.updateUser).not.toHaveBeenCalled();
+    expect(h.bd.pasos).not.toContain("cerrar sesiones others");
+  });
+
+  it("si Supabase rechaza el cambio, avisa sin cerrar las otras sesiones y cierra la sesión verificada", async () => {
+    h.bd.errorClave = { code: "unexpected_failure", message: "boom" };
+    const r = await ejecutar(cambiarClave, claves(h.bd.claveCorrecta));
+    expect(r.estado).toHaveProperty("error");
+    expect(r.estado).not.toHaveProperty("ok");
+    expect(h.cerrarTemporal).toHaveBeenCalled();
+    expect(h.bd.pasos).not.toContain("cerrar sesiones others");
+  });
+
+  it("nunca devuelve las contraseñas escritas", async () => {
+    for (const campos of [claves(""), claves(h.bd.claveCorrecta, "corta"), claves("no es la actual"), claves(h.bd.claveCorrecta)]) {
+      const r = JSON.stringify(await ejecutar(cambiarClave, campos));
+      for (const secreto of [h.bd.claveCorrecta, NUEVA, "no es la actual", "corta"]) expect(r).not.toContain(secreto);
+    }
+  });
+
+  it("sin sesión lleva a /login y no comprueba nada", async () => {
+    h.bd.sinSesion = true;
+    expect(await ejecutar(cambiarClave, claves(h.bd.claveCorrecta))).toEqual({ destino: "/login" });
+    expect(h.verificar).not.toHaveBeenCalled();
+  });
+});
