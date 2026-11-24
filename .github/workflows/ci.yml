@@ -1,0 +1,43 @@
+# Integración continua de QTPago: lint, tipos, pruebas y build en cada PR y en main.
+# Corre en Windows porque package-lock.json solo trae el binario de rolldown para win32-x64:
+# en ubuntu-latest, npm ci falla con EBADPLATFORM.
+# Las pruebas de caja negra contra Supabase (npm run test:hu01) no corren aquí porque necesitan
+# la cuenta de prueba y el proyecto real; se ejecutan en local antes de integrar.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    name: Lint, tipos, pruebas y build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      # Valores ficticios: el build no consulta Supabase, solo necesita que las variables existan.
+      NEXT_PUBLIC_SUPABASE_URL: https://ci.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run build
+      # Después del build: next-env.d.ts y .next/types no están en git y los genera el build.
+      - run: npx tsc --noEmit
