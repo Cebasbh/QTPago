@@ -1,4 +1,5 @@
 import { CLAVES_COMUNES } from "./claves-comunes";
+import { MAX_CLAVE_BYTES, MIN_CLAVE, bytesClave, largoClave } from "./politica-clave";
 
 // Política de credenciales de QTPago (HU01). Marco: NIST SP 800-63B-4 y OWASP ASVS 5.0.
 // - Correo: formato básico y longitudes de RFC 5321 (254 en total, 64 antes de la @).
@@ -6,10 +7,10 @@ import { CLAVES_COMUNES } from "./claves-comunes";
 //   la contraseña es el único factor), sin reglas de composición (ASVS 6.2.5), sin recortar
 //   ni cambiar mayúsculas (ASVS 6.2.8) y fuera de las más usadas (ASVS 6.2.4).
 // - Máximo de 72 bytes: Supabase Auth guarda la contraseña con bcrypt, que no admite más.
+// Las longitudes viven en politica-clave.ts para que el navegador las use sin cargar la lista de comunes.
+export { MAX_CLAVE_BYTES, MIN_CLAVE, largoClave };
 export const MAX_CORREO = 254;
 export const MAX_PARTE_LOCAL = 64;
-export const MIN_CLAVE = 15;
-export const MAX_CLAVE_BYTES = 72;
 
 const RE_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -26,15 +27,10 @@ export function errorCorreo(correo: string): string | null {
   return null;
 }
 
-/** Longitud según NIST: cada punto de código Unicode cuenta como un carácter. */
-export function largoClave(clave: string): number {
-  return [...clave].length;
-}
-
 /** Mensaje de error de la contraseña nueva del registro, o null si cumple la política. */
 export function errorClaveNueva(clave: string, repetida: string): string | null {
   if (largoClave(clave) < MIN_CLAVE) return `La contraseña debe tener al menos ${MIN_CLAVE} caracteres.`;
-  if (new TextEncoder().encode(clave).length > MAX_CLAVE_BYTES) {
+  if (bytesClave(clave) > MAX_CLAVE_BYTES) {
     return "La contraseña admite como máximo 72 caracteres (las letras con tilde y la ñ cuentan doble).";
   }
   if (CLAVES_COMUNES.has(clave.toLowerCase())) return "Esa contraseña aparece en listas de contraseñas filtradas. Elige otra.";
