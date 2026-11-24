@@ -6,6 +6,7 @@ import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo } from "@/components/ui";
 import type { EstadoAccion } from "@/lib/tipos";
 import { iniciarSesion, registrarse } from "./acciones";
+import { CampoClave } from "./campos-clave";
 
 /** Área táctil de 44 px en los botones de la HU01 (PA-7: WCAG 2.5.5 y guía de Apple). */
 const BOTON_TACTIL = "w-full min-h-11";
@@ -32,9 +33,7 @@ export function FormLogin() {
       <Campo etiqueta="Correo" htmlFor="correo">
         <input id="correo" name="correo" type="email" autoComplete="email" required maxLength={254} defaultValue={estado?.valores?.correo} className="campo" />
       </Campo>
-      <Campo etiqueta="Contraseña" htmlFor="clave">
-        <input id="clave" name="clave" type="password" autoComplete="current-password" required className="campo" />
-      </Campo>
+      <CampoClave id="clave" etiqueta="Contraseña" autoComplete="current-password" />
       <BotonEnviar className={BOTON_TACTIL} pendiente="Ingresando…">Iniciar sesión</BotonEnviar>
       <p className="text-center text-sm text-tenue">
         ¿No tienes cuenta?{" "}
@@ -77,13 +76,11 @@ export function FormRegistro() {
       <Campo etiqueta="Correo" htmlFor="correo">
         <input id="correo" name="correo" type="email" autoComplete="email" required maxLength={254} defaultValue={estado?.valores?.correo} className="campo" />
       </Campo>
-      {/* Sin maxLength en las contraseñas: el navegador recortaría en silencio lo pegado. El servidor informa el máximo. */}
-      <Campo etiqueta="Contraseña" htmlFor="clave" ayuda="Mínimo 15 caracteres. Una frase que recuerdes sirve.">
-        <input id="clave" name="clave" type="password" autoComplete="new-password" minLength={15} required className="campo" />
-      </Campo>
-      <Campo etiqueta="Repite la contraseña" htmlFor="clave2">
-        <input id="clave2" name="clave2" type="password" autoComplete="new-password" minLength={15} required className="campo" />
-      </Campo>
+      <div className="space-y-1">
+        <CampoClave id="clave" etiqueta="Contraseña" autoComplete="new-password" minLength={15} descripcion="ayuda-clave" />
+        <p id="ayuda-clave" className="text-xs text-tenue">Mínimo 15 caracteres. Una frase que recuerdes sirve.</p>
+      </div>
+      <CampoClave id="clave2" etiqueta="Repite la contraseña" autoComplete="new-password" minLength={15} />
       <BotonEnviar className={BOTON_TACTIL} pendiente="Creando cuenta…">Crear cuenta</BotonEnviar>
       <p className="text-center text-sm text-tenue">
         ¿Ya tienes cuenta?{" "}
