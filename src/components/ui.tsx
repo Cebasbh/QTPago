@@ -37,10 +37,12 @@ export function Encabezado({
   return (
     <header className="mb-5 flex items-start gap-2">
       {volver && (
+        // Área táctil de 44 × 44 px (PA-6 de la HU02); los márgenes negativos dejan el ícono, el título y el alto
+        // de la cabecera donde estaban con el área de 32 px.
         <Link
           href={volver}
           aria-label="Volver"
-          className="-ml-2 mt-0.5 rounded-full p-1.5 text-tenue hover:bg-superficie-3"
+          className="-mt-1 -mr-1.5 -mb-1.5 -ml-3.5 flex size-11 shrink-0 items-center justify-center rounded-full text-tenue hover:bg-superficie-3"
         >
           <ChevronLeft className="size-5" />
         </Link>
