@@ -45,6 +45,29 @@ describe("proxy sin sesión (CA-01.13)", () => {
   });
 });
 
+describe("proxy sin sesión en una llamada a una Server Action (HU02, CA-02.12)", () => {
+  const accion = (ruta: string) =>
+    new NextRequest(new URL(ruta, BASE), { method: "POST", headers: { "next-action": "7f00aa11", "content-type": "text/plain;charset=UTF-8" }, body: "[]" });
+
+  it("CP-02.29: en lugar de un 307, que el cliente de Next no puede seguir, responde con su señal de redirección a /login", async () => {
+    const res = await proxy(accion("/ajustes/cuenta"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-action-redirect")).toBe("/login;replace");
+  });
+
+  it("un formulario enviado sin JavaScript (sin la cabecera Next-Action) sigue yendo a /login con un 307", async () => {
+    const res = await proxy(new NextRequest(new URL("/ajustes/cuenta", BASE), { method: "POST", body: new FormData() }));
+    expect(res.status).toBe(307);
+    expect(destino(res)).toBe(`${BASE}/login`);
+  });
+
+  it("con sesión, la llamada a la Server Action pasa", async () => {
+    sesion.sub = "usuario-1";
+    expect(continua(await proxy(accion("/ajustes/cuenta")))).toBe(true);
+  });
+});
+
 describe("proxy con sesión (CA-01.14)", () => {
   beforeEach(() => {
     sesion.sub = "usuario-1";
