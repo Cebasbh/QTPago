@@ -112,8 +112,10 @@ export interface Prepago {
   cuotas_despues: number;
 }
 
-/** Resultado estándar de una Server Action usada con useActionState. */
-export type EstadoAccion = { error?: string; ok?: string; valores?: Record<string, string> } | undefined;
+/** Resultado estándar de una Server Action usada con useActionState. `info`: no hubo nada que hacer. */
+export type EstadoAccion =
+  | { error?: string; ok?: string; info?: string; valores?: Record<string, string>; cambioMoneda?: { de: string; a: string } }
+  | undefined;
 
 /** RF6: "vencido" se deriva, no se almacena. */
 export function estadoEfectivo(
