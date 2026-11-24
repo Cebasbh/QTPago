@@ -11,6 +11,7 @@ export interface Perfil {
   apellidos: string;
   moneda_codigo: string;
   rol: "principal" | "miembro";
+  creado_en: string;
 }
 
 export interface Moneda {

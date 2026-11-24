@@ -8,7 +8,14 @@ vi.mock("@/lib/supabase/server", () => ({
   requerirUsuario: async () => ({ supabase: {}, userId: "uid-1", email: "ana@ejemplo.com" }),
 }));
 vi.mock("@/lib/datos", () => ({
-  obtenerPerfil: async () => ({ id: "uid-1", nombres: "Ana", apellidos: "Quispe Ñaupa", moneda_codigo: "PEN", rol: "principal" }),
+  obtenerPerfil: async () => ({
+    id: "uid-1",
+    nombres: "Ana",
+    apellidos: "Quispe Ñaupa",
+    moneda_codigo: "PEN",
+    rol: "principal",
+    creado_en: "2026-11-17T00:12:26.618Z",
+  }),
   obtenerMonedas: async () => [
     { codigo: "EUR", nombre: "Euro", simbolo: "€" },
     { codigo: "PEN", nombre: "Sol peruano", simbolo: "S/" },
@@ -58,5 +65,12 @@ describe("Mi cuenta · campos y área táctil (CA-02.7, CA-02.15, CA-02.23)", ()
   it("CP-02.36: «Guardar cambios» tiene área táctil de 44 px (PA-6)", async () => {
     const html = await pintar();
     expect(etiqueta(html, /<button\b[^>]*type="submit"[^>]*>/)).toContain("min-h-11");
+  });
+});
+
+describe("Mi cuenta · fecha de registro", () => {
+  it("muestra «Miembro desde» con el día del alta en Lima", async () => {
+    const html = await pintar();
+    expect(html).toMatch(/<dt\b[^>]*>Miembro desde<\/dt>\s*<dd\b[^>]*>16 de noviembre de 2026<\/dd>/);
   });
 });
