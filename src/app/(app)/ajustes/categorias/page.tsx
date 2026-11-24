@@ -4,11 +4,13 @@ import { Encabezado, Punto, Tarjeta, TituloSeccion } from "@/components/ui";
 import { obtenerCategorias } from "@/lib/datos";
 import type { Categoria } from "@/lib/tipos";
 import { alternarCategoria } from "../acciones";
+import { FormEliminar } from "../eliminar";
 import { FormCategoria } from "../formularios";
+import { obtenerUso, sinUso, UsoDe, type Uso } from "../uso";
 
 export const metadata: Metadata = { title: "Categorías" };
 
-function Lista({ categorias }: { categorias: Categoria[] }) {
+function Lista({ categorias, uso }: { categorias: Categoria[]; uso: Map<string, Uso> }) {
   return (
     <ul className="divide-y divide-borde">
       {categorias.map((c) => (
@@ -21,6 +23,7 @@ function Lista({ categorias }: { categorias: Categoria[] }) {
             </summary>
             <div className="mt-3 space-y-2 rounded-xl bg-superficie-2 p-3">
               <FormCategoria categoria={c} />
+              <UsoDe uso={uso.get(c.id)} genero="a" />
               <form action={alternarCategoria}>
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="activo" value={String(!c.activo)} />
@@ -28,6 +31,7 @@ function Lista({ categorias }: { categorias: Categoria[] }) {
                   {c.activo ? "Desactivar" : "Reactivar"}
                 </BotonEnviar>
               </form>
+              {sinUso(uso.get(c.id)) && <FormEliminar que="categoria" id={c.id} nombre={c.nombre} />}
             </div>
           </details>
         </li>
@@ -37,7 +41,7 @@ function Lista({ categorias }: { categorias: Categoria[] }) {
 }
 
 export default async function PaginaCategorias() {
-  const categorias = await obtenerCategorias();
+  const [categorias, uso] = await Promise.all([obtenerCategorias(), obtenerUso("categorias")]);
   return (
     <div className="mx-auto w-full max-w-2xl">
       <Encabezado
@@ -48,7 +52,7 @@ export default async function PaginaCategorias() {
       {(["gasto", "ingreso"] as const).map((tipo) => (
         <Tarjeta key={tipo} className="mb-4">
           <TituloSeccion>{tipo === "gasto" ? "Gastos" : "Ingresos"}</TituloSeccion>
-          <Lista categorias={categorias.filter((c) => c.tipo === tipo)} />
+          <Lista categorias={categorias.filter((c) => c.tipo === tipo)} uso={uso} />
           <div className="mt-3 border-t border-borde pt-3">
             <FormCategoria tipo={tipo} />
           </div>

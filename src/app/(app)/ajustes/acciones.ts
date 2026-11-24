@@ -20,6 +20,9 @@ function loEscrito<C extends string>(fd: FormData, campos: readonly C[]): Record
 /** Error de Postgres cuando un índice único rechaza un nombre repetido. */
 const esRepetido = (e: unknown) => (e as { code?: string } | null)?.code === "23505";
 
+/** Error de Postgres cuando una clave foránea impide borrar una fila que un movimiento o un gasto fijo todavía usa. */
+const estaEnUso = (e: unknown) => (e as { code?: string } | null)?.code === "23503";
+
 // ---------- RF2 · Cuenta (HU02) ----------
 const CAMPOS_PERFIL = ["nombres", "apellidos", "moneda_codigo"] as const;
 /** Lo escrito en el formulario, sin normalizar, para volver a pintarlo tal cual. */
@@ -109,6 +112,21 @@ export async function alternarCategoria(fd: FormData) {
   refrescar();
 }
 
+/** Borra una categoría que nunca se usó. La que tiene movimientos o gastos fijos solo se puede desactivar. */
+export async function eliminarCategoria(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
+  if (!esUuid(id)) return { error: "Categoría inválida." };
+  // La base de datos rechaza el borrado si algún movimiento o gasto fijo la usa, aunque la pantalla esté desactualizada.
+  const { data, error } = await supabase.from("categorias").delete().eq("id", id).select("id");
+  if (error) {
+    return { error: estaEnUso(error) ? "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarla." : mensajeError(error) };
+  }
+  if (!data?.length) return { error: "No se encontró la categoría." };
+  refrescar();
+  return { ok: "Categoría eliminada." };
+}
+
 // ---------- RF3.3 · Métodos de pago ----------
 const CAMPOS_METODO = ["nombre", "tipo"] as const;
 
@@ -147,6 +165,21 @@ export async function alternarMetodo(fd: FormData) {
     .eq("id", id)
     .neq("tipo", "credito");
   refrescar();
+}
+
+/** Borra un método de pago que nunca se usó. El que tiene movimientos o gastos fijos solo se puede desactivar. */
+export async function eliminarMetodo(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "");
+  if (!esUuid(id)) return { error: "Método de pago inválido." };
+  // El método de una tarjeta va con su tarjeta, y la base de datos rechaza borrar uno que todavía se usa.
+  const { data, error } = await supabase.from("metodos_pago").delete().eq("id", id).neq("tipo", "credito").select("id");
+  if (error) {
+    return { error: estaEnUso(error) ? "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarlo." : mensajeError(error) };
+  }
+  if (!data?.length) return { error: "No se encontró el método de pago." };
+  refrescar();
+  return { ok: "Método de pago eliminado." };
 }
 
 // ---------- RF3.2 · Tarjetas de crédito ----------

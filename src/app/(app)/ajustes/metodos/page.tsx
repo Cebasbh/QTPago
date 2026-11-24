@@ -4,7 +4,9 @@ import { Encabezado, Tarjeta, TituloSeccion } from "@/components/ui";
 import { obtenerMetodos } from "@/lib/datos";
 import { NOMBRE_TIPO_METODO, type MetodoPago } from "@/lib/tipos";
 import { alternarMetodo } from "../acciones";
+import { FormEliminar } from "../eliminar";
 import { FormMetodo } from "../formularios";
+import { obtenerUso, sinUso, UsoDe } from "../uso";
 
 export const metadata: Metadata = { title: "Métodos de pago" };
 
@@ -18,7 +20,7 @@ function Nombre({ metodo }: { metodo: MetodoPago }) {
 }
 
 export default async function PaginaMetodos() {
-  const metodos = await obtenerMetodos();
+  const [metodos, uso] = await Promise.all([obtenerMetodos(), obtenerUso("metodos_pago")]);
   return (
     <div className="mx-auto w-full max-w-2xl">
       <Encabezado
@@ -45,6 +47,7 @@ export default async function PaginaMetodos() {
                   </summary>
                   <div className="mt-2 mb-1 space-y-2 rounded-xl bg-superficie-2 p-3">
                     <FormMetodo metodo={m} />
+                    <UsoDe uso={uso.get(m.id)} genero="o" />
                     <form action={alternarMetodo}>
                       <input type="hidden" name="id" value={m.id} />
                       <input type="hidden" name="activo" value={String(!m.activo)} />
@@ -52,6 +55,7 @@ export default async function PaginaMetodos() {
                         {m.activo ? "Desactivar" : "Reactivar"}
                       </BotonEnviar>
                     </form>
+                    {sinUso(uso.get(m.id)) && <FormEliminar que="metodo" id={m.id} nombre={m.nombre} />}
                   </div>
                 </details>
               )}
