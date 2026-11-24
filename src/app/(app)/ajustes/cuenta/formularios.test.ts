@@ -1,10 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { FormClave } from "./formularios";
+import { FormClave, FormFoto } from "./formularios";
 
-// Formulario de Mi cuenta para cambiar la contraseña: se prueba por el HTML que pinta.
-vi.mock("./acciones", () => ({ cambiarClave: vi.fn() }));
+// Formularios de Mi cuenta para la contraseña y la foto: se prueban por el HTML que pintan.
+vi.mock("./acciones", () => ({ cambiarClave: vi.fn(), subirFoto: vi.fn(), quitarFoto: vi.fn() }));
 
 const etiqueta = (html: string, patron: RegExp) => html.match(patron)?.[0] ?? "";
 const campo = (html: string, id: string) => etiqueta(html, new RegExp(`<input\\b[^>]*\\bid="${id}"[^>]*>`));
@@ -32,5 +32,22 @@ describe("Mi cuenta · contraseña", () => {
 
   it("«Cambiar contraseña» tiene área táctil de 44 px", () => {
     expect(boton(html, "Cambiar contraseña")).toContain("min-h-11");
+  });
+});
+
+describe("Mi cuenta · foto de perfil", () => {
+  it("acepta solo JPG, PNG y WebP, dice el máximo y, sin foto, no ofrece quitarla", () => {
+    const html = renderToStaticMarkup(createElement(FormFoto, { tieneFoto: false }));
+    expect(campo(html, "foto")).toMatch(/type="file"/);
+    expect(campo(html, "foto")).toMatch(/name="foto"/);
+    expect(campo(html, "foto")).toMatch(/accept="image\/jpeg,image\/png,image\/webp"/);
+    expect(html).toContain("hasta 2 MB");
+    expect(boton(html, "Subir foto")).toContain("min-h-11");
+    expect(html).not.toContain("Quitar foto");
+  });
+
+  it("con foto ofrece «Quitar foto», con área táctil de 44 px", () => {
+    const html = renderToStaticMarkup(createElement(FormFoto, { tieneFoto: true }));
+    expect(boton(html, "Quitar foto")).toContain("min-h-11");
   });
 });

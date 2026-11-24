@@ -15,13 +15,14 @@ vi.mock("@/lib/datos", () => ({
     moneda_codigo: "PEN",
     rol: "principal",
     creado_en: "2026-11-17T00:12:26.618Z",
+    foto_ruta: null,
   }),
   obtenerMonedas: async () => [
     { codigo: "EUR", nombre: "Euro", simbolo: "€" },
     { codigo: "PEN", nombre: "Sol peruano", simbolo: "S/" },
   ],
 }));
-vi.mock("./acciones", () => ({ cambiarClave: vi.fn() }));
+vi.mock("./acciones", () => ({ cambiarClave: vi.fn(), subirFoto: vi.fn(), quitarFoto: vi.fn() }));
 vi.mock("../acciones", () => ({ actualizarPerfil: vi.fn(), guardarCategoria: vi.fn(), guardarMetodo: vi.fn(), guardarTarjeta: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/ajustes/cuenta", redirect: vi.fn() }));
 vi.mock("next/link", () => ({
@@ -65,7 +66,7 @@ describe("Mi cuenta · campos y área táctil (CA-02.7, CA-02.15, CA-02.23)", ()
 
   it("CP-02.36: «Guardar cambios» tiene área táctil de 44 px (PA-6)", async () => {
     const html = await pintar();
-    expect(etiqueta(html, /<button\b[^>]*type="submit"[^>]*>/)).toContain("min-h-11");
+    expect(etiqueta(html, /<button\b[^>]*>(?=Guardar cambios<\/button>)/)).toContain("min-h-11");
   });
 });
 
@@ -75,9 +76,9 @@ describe("Mi cuenta · fecha de registro y secciones", () => {
     expect(html).toMatch(/<dt\b[^>]*>Miembro desde<\/dt>\s*<dd\b[^>]*>16 de noviembre de 2026<\/dd>/);
   });
 
-  it("Mi cuenta reúne datos y contraseña, en ese orden", async () => {
+  it("Mi cuenta reúne foto, datos y contraseña, en ese orden", async () => {
     const html = await pintar();
     const titulos = [...html.matchAll(/<h2\b[^>]*>([^<]+)<\/h2>/g)].map((m) => m[1]);
-    expect(titulos).toEqual(["Datos personales", "Contraseña"]);
+    expect(titulos).toEqual(["Foto de perfil", "Datos personales", "Contraseña"]);
   });
 });

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cambiarClave } from "./acciones";
+import { cambiarClave, quitarFoto, subirFoto } from "./acciones";
 
-// Mi cuenta: cambio de contraseña. Dobles de Supabase y de Next:
+// Mi cuenta: contraseña y foto de perfil. Dobles de Supabase y de Next:
 // cada acción se prueba por lo que escribe, lo que borra y lo que responde.
 const h = vi.hoisted(() => {
   class Redireccion extends Error {
@@ -122,6 +122,8 @@ async function ejecutar(accion: Accion, campos: Record<string, string | File>) {
     throw e;
   }
 }
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new Array(200).fill(7)]);
+const archivo = (bytes: Uint8Array<ArrayBuffer>, nombre: string, tipo: string) => new File([bytes], nombre, { type: tipo });
 const NUEVA = "otra frase bastante larga";
 const claves = (actual: string, nueva = NUEVA, repetida = nueva) => ({ clave_actual: actual, clave_nueva: nueva, clave_nueva2: repetida });
 
@@ -192,5 +194,64 @@ describe("Cambiar contraseña", () => {
     h.bd.sinSesion = true;
     expect(await ejecutar(cambiarClave, claves(h.bd.claveCorrecta))).toEqual({ destino: "/login" });
     expect(h.verificar).not.toHaveBeenCalled();
+  });
+});
+
+describe("Foto de perfil", () => {
+  it("sube la imagen a la carpeta del usuario, la registra en el perfil, borra la anterior y actualiza las pantallas", async () => {
+    h.bd.fotoRuta = "uid-1/100.jpg";
+    const r = await ejecutar(subirFoto, { foto: archivo(PNG, "yo.png", "image/png") });
+    expect(r.estado).toEqual({ ok: "Foto actualizada." });
+    expect(h.bd.subidas).toHaveLength(1);
+    expect(h.bd.subidas[0]).toMatchObject({ tipo: "image/png", bytes: PNG.byteLength });
+    expect(h.bd.subidas[0].ruta).toMatch(/^uid-1\/\d+\.png$/);
+    expect(h.bd.escrituras).toEqual([{ datos: { foto_ruta: h.bd.subidas[0].ruta }, filtro: ["id", "uid-1"] }]);
+    expect(h.bd.borrados).toEqual([["uid-1/100.jpg"]]);
+    expect(h.revalidar).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("la ruta la decide el servidor: un campo «ruta» con otra carpeta se ignora", async () => {
+    await ejecutar(subirFoto, { foto: archivo(PNG, "yo.png", "image/png"), ruta: "uid-2/robada.png" });
+    expect(h.bd.subidas[0].ruta.startsWith("uid-1/")).toBe(true);
+  });
+
+  it("rechaza lo que no es JPG, PNG ni WebP aunque el navegador diga image/jpeg", async () => {
+    const r = await ejecutar(subirFoto, { foto: archivo(new TextEncoder().encode("<svg onload=alert(1)>"), "foto.jpg", "image/jpeg") });
+    expect(r.estado).toEqual({ error: "La foto debe ser JPG, PNG o WebP." });
+    expect(h.bd.subidas).toHaveLength(0);
+  });
+
+  it("rechaza una foto de más de 2 MB y un envío sin foto", async () => {
+    const grande = new Uint8Array(2 * 1024 * 1024 + 1);
+    grande.set(PNG.subarray(0, 8));
+    expect((await ejecutar(subirFoto, { foto: archivo(grande, "grande.png", "image/png") })).estado).toEqual({
+      error: "La foto debe pesar como máximo 2 MB.",
+    });
+    expect((await ejecutar(subirFoto, {})).estado).toEqual({ error: "Elige una foto." });
+    expect((await ejecutar(subirFoto, { foto: archivo(new Uint8Array(), "vacia.png", "image/png") })).estado).toEqual({ error: "Elige una foto." });
+    expect(h.bd.subidas).toHaveLength(0);
+  });
+
+  it("si no se puede registrar la foto en el perfil, borra lo subido y no toca la anterior", async () => {
+    h.bd.fotoRuta = "uid-1/100.jpg";
+    h.bd.errorPerfil = { code: "XX000", message: "boom" };
+    const r = await ejecutar(subirFoto, { foto: archivo(PNG, "yo.png", "image/png") });
+    expect(r.estado).toEqual({ error: "No pudimos guardar la foto. Intenta nuevamente." });
+    expect(h.bd.borrados).toEqual([[h.bd.subidas[0].ruta]]);
+    expect(h.revalidar).not.toHaveBeenCalled();
+  });
+
+  it("quitar la foto la saca del perfil y borra el archivo", async () => {
+    h.bd.fotoRuta = "uid-1/100.jpg";
+    const r = await ejecutar(quitarFoto, {});
+    expect(r.estado).toEqual({ ok: "Quitamos tu foto." });
+    expect(h.bd.escrituras).toEqual([{ datos: { foto_ruta: null }, filtro: ["id", "uid-1"] }]);
+    expect(h.bd.borrados).toEqual([["uid-1/100.jpg"]]);
+    expect(h.revalidar).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("quitar sin foto avisa y no escribe", async () => {
+    expect((await ejecutar(quitarFoto, {})).estado).toEqual({ info: "No tienes una foto que quitar." });
+    expect(h.bd.escrituras).toHaveLength(0);
   });
 });

@@ -1,13 +1,17 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { errorClaveNueva } from "@/lib/credenciales";
 import { mensajeAuth, type ErrorAuth } from "@/lib/mensajes-auth";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { EstadoAccion } from "@/lib/tipos";
+import { MAX_FOTO_BYTES, extensionImagen, tipoImagen } from "./imagen";
 import { abrirSesionVerificada } from "./verificar";
 
-// Mi cuenta: cambio de contraseña. El correo sale siempre de la sesión, nunca del formulario.
+// Mi cuenta: contraseña y foto de perfil. El id, el correo y la carpeta de la foto salen siempre de la sesión;
+// lo que llegue en el formulario con otro id se ignora.
 
+const CUBETA = "avatares";
 const NO_ES_LA_CLAVE = "invalid_credentials";
 
 /** Texto de un campo tal como llegó: las contraseñas no se recortan (igual que en el registro). */
@@ -52,4 +56,57 @@ export async function cambiarClave(_previo: EstadoAccion, fd: FormData): Promise
   }
   await supabase.auth.signOut({ scope: "others" });
   return { ok: "Contraseña actualizada. Cerramos tu sesión en los demás dispositivos." };
+}
+
+/** Ruta de la foto actual del perfil, o null. */
+async function fotoActual(supabase: Awaited<ReturnType<typeof requerirUsuario>>["supabase"], userId: string) {
+  const { data } = await supabase.from("perfiles").select("foto_ruta").eq("id", userId).single();
+  return (data?.foto_ruta as string | null | undefined) ?? null;
+}
+
+/**
+ * Guarda la foto en la carpeta del usuario con un nombre nuevo, la registra en el perfil y borra la anterior.
+ * El tipo se decide por el contenido del archivo; la ruta, en el servidor.
+ */
+export async function subirFoto(_previo: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const { supabase, userId } = await requerirUsuario();
+  const foto = fd.get("foto");
+  if (!(foto instanceof File) || foto.size === 0) return { error: "Elige una foto." };
+  if (foto.size > MAX_FOTO_BYTES) return { error: "La foto debe pesar como máximo 2 MB." };
+  const bytes = new Uint8Array(await foto.arrayBuffer());
+  const tipo = tipoImagen(bytes);
+  if (!tipo) return { error: "La foto debe ser JPG, PNG o WebP." };
+
+  const anterior = await fotoActual(supabase, userId);
+  const ruta = `${userId}/${Date.now()}.${extensionImagen(tipo)}`;
+  const cubeta = supabase.storage.from(CUBETA);
+  const subida = await cubeta.upload(ruta, bytes, { contentType: tipo, upsert: false });
+  if (subida.error) {
+    registrar("subir foto", subida.error);
+    return { error: "No pudimos guardar la foto. Intenta nuevamente." };
+  }
+  const { error } = await supabase.from("perfiles").update({ foto_ruta: ruta }).eq("id", userId);
+  if (error) {
+    registrar("registrar foto", error);
+    await cubeta.remove([ruta]);
+    return { error: "No pudimos guardar la foto. Intenta nuevamente." };
+  }
+  // Si borrar la anterior falla, queda en la carpeta del usuario sin usarse.
+  if (anterior && anterior !== ruta) await cubeta.remove([anterior]);
+  revalidatePath("/", "layout");
+  return { ok: "Foto actualizada." };
+}
+
+export async function quitarFoto(): Promise<EstadoAccion> {
+  const { supabase, userId } = await requerirUsuario();
+  const ruta = await fotoActual(supabase, userId);
+  if (!ruta) return { info: "No tienes una foto que quitar." };
+  const { error } = await supabase.from("perfiles").update({ foto_ruta: null }).eq("id", userId);
+  if (error) {
+    registrar("quitar foto", error);
+    return { error: "No pudimos quitar la foto. Intenta nuevamente." };
+  }
+  await supabase.storage.from(CUBETA).remove([ruta]);
+  revalidatePath("/", "layout");
+  return { ok: "Quitamos tu foto." };
 }

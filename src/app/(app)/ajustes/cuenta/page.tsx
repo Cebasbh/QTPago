@@ -4,7 +4,8 @@ import { obtenerMonedas, obtenerPerfil } from "@/lib/datos";
 import { ZONA } from "@/lib/fechas";
 import { requerirUsuario } from "@/lib/supabase/server";
 import { FormPerfil } from "../formularios";
-import { FormClave } from "./formularios";
+import { Avatar } from "./avatar";
+import { FormClave, FormFoto } from "./formularios";
 
 export const metadata: Metadata = { title: "Mi cuenta" };
 
@@ -13,9 +14,19 @@ const FECHA_DE_ALTA = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: 
 
 export default async function PaginaCuenta() {
   const [{ email }, perfil, monedas] = await Promise.all([requerirUsuario(), obtenerPerfil(), obtenerMonedas()]);
+  const nombre = `${perfil.nombres} ${perfil.apellidos}`.trim() || email;
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       <Encabezado titulo="Mi cuenta" volver="/ajustes" />
+      <Tarjeta>
+        <TituloSeccion>Foto de perfil</TituloSeccion>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <Avatar nombre={nombre} foto={perfil.foto_ruta} tamano={80} />
+          <div className="flex-1">
+            <FormFoto tieneFoto={!!perfil.foto_ruta} />
+          </div>
+        </div>
+      </Tarjeta>
       <Tarjeta>
         <TituloSeccion>Datos personales</TituloSeccion>
         {/* El correo y la fecha de alta se muestran, pero no se editan en esta pantalla. */}
