@@ -34,6 +34,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      # El npm 11 que trae Node 24 exige en el lock los binarios de rolldown de todas las plataformas, y el
+      # lock del equipo se generó con npm 10.9, que solo guarda el de Windows. Se usa la misma versión.
+      - run: npm install -g npm@10.9.0
       - run: npm ci
       - run: npm run lint
       - run: npm test
