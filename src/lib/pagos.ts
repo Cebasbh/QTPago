@@ -109,6 +109,8 @@ export async function obtenerPanelPagos(periodo: Periodo, hoy: FechaISO) {
   return {
     porPagar,
     pagados,
+    // Moneda de la cuenta, para mostrar los totales (HU02, CA-02.30).
+    moneda: monedaTarjetas,
     totales: {
       porPagar: total(porPagar),
       vencido: total(porPagar.filter((x) => x.urgencia === "vencido")),

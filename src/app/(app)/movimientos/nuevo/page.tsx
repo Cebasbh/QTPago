@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Encabezado, Tarjeta } from "@/components/ui";
 import { obtenerCategorias, obtenerMetodos, obtenerMonedas, obtenerPerfil, obtenerTarjetas } from "@/lib/datos";
 import { hoyLima } from "@/lib/fechas";
+import { buscarMoneda } from "@/lib/formato";
 import { FormMovimiento } from "../form-movimiento";
 
 export const metadata: Metadata = { title: "Nuevo movimiento" };
@@ -23,8 +24,7 @@ export default async function PaginaNuevoMovimiento() {
           categorias={categorias}
           metodos={metodos}
           tarjetas={tarjetas}
-          monedas={monedas}
-          monedaDefecto={perfil.moneda_codigo}
+          moneda={buscarMoneda(monedas, perfil.moneda_codigo)}
           hoy={hoyLima()}
         />
       </Tarjeta>

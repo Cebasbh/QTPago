@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hoyLima, periodoDe, primeraFechaPago } from "@/lib/fechas";
 import { generarCronograma } from "@/lib/finanzas";
+import { obtenerMonedaCuenta } from "@/lib/datos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { EstadoAccion, MetodoPago, Tarjeta } from "@/lib/tipos";
 import {
@@ -35,7 +36,8 @@ export async function crearMovimiento(_: EstadoAccion, fd: FormData): Promise<Es
       fecha: fecha(fd, "fecha"),
       categoria_id: uuid(fd, "categoria_id", { etiqueta: "una categoría" })!,
       descripcion: texto(fd, "descripcion", { max: 120, etiqueta: "La descripción" }),
-      moneda_codigo: texto(fd, "moneda_codigo", { requerido: true, max: 3, etiqueta: "La moneda" }),
+      // Una sola moneda por cuenta: se guarda la de la cuenta y la que llegue en la petición se ignora (HU02, CA-02.31).
+      moneda_codigo: await obtenerMonedaCuenta(),
       metodo_pago_id: uuid(fd, "metodo_pago_id", { opcional: tipo === "ingreso", etiqueta: "un método de pago" }),
     };
     periodo = periodoDe(base.fecha);
@@ -139,7 +141,7 @@ export async function actualizarMovimiento(_: EstadoAccion, fd: FormData): Promi
           monto: monto(fd, "monto"),
           fecha: f,
           metodo_pago_id: metodoId,
-          moneda_codigo: texto(fd, "moneda_codigo", { requerido: true, max: 3, etiqueta: "La moneda" }),
+          moneda_codigo: await obtenerMonedaCuenta(), // HU02, CA-02.31: siempre la de la cuenta
           estado,
           fecha_vencimiento: venc,
           fecha_pago: estado === "pendiente" ? null : String(fd.get("fecha_pago") ?? "") ? fecha(fd, "fecha_pago") : f,

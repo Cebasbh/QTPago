@@ -29,6 +29,9 @@ export const obtenerMonedas = cache(async (): Promise<Moneda[]> => {
   return data as Moneda[];
 });
 
+/** Moneda de la cuenta (HU02): la única con la que se guardan y se muestran los montos. */
+export const obtenerMonedaCuenta = cache(async (): Promise<string> => (await obtenerPerfil()).moneda_codigo);
+
 export const obtenerCategorias = cache(async (): Promise<Categoria[]> => {
   const { supabase } = await requerirUsuario();
   const { data, error } = await supabase.from("categorias").select("*").order("nombre");

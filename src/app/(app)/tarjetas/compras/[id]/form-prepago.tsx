@@ -7,7 +7,18 @@ import { simularPrepago, type CuotaPendiente } from "@/lib/finanzas";
 import { dinero } from "@/lib/formato";
 import { aplicarPrepago } from "../../acciones";
 
-export function FormPrepago({ compraId, pendientes, teaPct }: { compraId: string; pendientes: CuotaPendiente[]; teaPct: number }) {
+export function FormPrepago({
+  compraId,
+  pendientes,
+  teaPct,
+  moneda,
+}: {
+  compraId: string;
+  pendientes: CuotaPendiente[];
+  teaPct: number;
+  /** Moneda de la cuenta (HU02, CA-02.30). */
+  moneda: string;
+}) {
   const [estado, accion] = useActionState(aplicarPrepago, undefined);
   const saldo = Math.round(pendientes.reduce((s, c) => s + c.capital, 0) * 100) / 100;
   const [montoTxt, setMontoTxt] = useState("");
@@ -28,7 +39,7 @@ export function FormPrepago({ compraId, pendientes, teaPct }: { compraId: string
     <form action={accion} className="space-y-3">
       {estado?.error && <Alerta>{estado.error}</Alerta>}
       <input type="hidden" name="compra_id" value={compraId} />
-      <Campo etiqueta="Monto a prepagar" htmlFor="monto-prepago" ayuda={`Capital pendiente: ${dinero(saldo)}. Se mantiene la cuota y se reduce el plazo.`}>
+      <Campo etiqueta="Monto a prepagar" htmlFor="monto-prepago" ayuda={`Capital pendiente: ${dinero(saldo, moneda)}. Se mantiene la cuota y se reduce el plazo.`}>
         <div className="flex gap-2">
           <input
             id="monto-prepago"
@@ -50,9 +61,9 @@ export function FormPrepago({ compraId, pendientes, teaPct }: { compraId: string
       {sim && (
         <dl className="grid grid-cols-2 gap-y-1 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-300" aria-live="polite">
           <dt>Interés ahorrado</dt>
-          <dd className="text-right text-base font-bold num">{dinero(sim.interesAhorrado)}</dd>
+          <dd className="text-right text-base font-bold num">{dinero(sim.interesAhorrado, moneda)}</dd>
           <dt>Monto aplicado</dt>
-          <dd className="text-right num">{dinero(sim.montoAplicado)}</dd>
+          <dd className="text-right num">{dinero(sim.montoAplicado, moneda)}</dd>
           <dt>Cuotas restantes</dt>
           <dd className="text-right num">
             {pendientes.length} → {sim.nuevasCuotas.length}
@@ -60,7 +71,7 @@ export function FormPrepago({ compraId, pendientes, teaPct }: { compraId: string
           {!sim.esTotal && (
             <>
               <dt>Última cuota</dt>
-              <dd className="text-right num">{dinero(sim.nuevasCuotas.at(-1)!.monto)}</dd>
+              <dd className="text-right num">{dinero(sim.nuevasCuotas.at(-1)!.monto, moneda)}</dd>
             </>
           )}
         </dl>

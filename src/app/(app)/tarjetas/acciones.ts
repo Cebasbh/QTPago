@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { obtenerMonedaCuenta } from "@/lib/datos";
 import { hoyLima } from "@/lib/fechas";
 import { simularPrepago, type CuotaPendiente } from "@/lib/finanzas";
 import { dinero } from "@/lib/formato";
@@ -46,10 +47,11 @@ export async function aplicarPrepago(_: EstadoAccion, fd: FormData): Promise<Est
     });
     if (e2) throw e2;
     revalidatePath("/", "layout");
+    const moneda = await obtenerMonedaCuenta();
     return {
       ok: r.esTotal
-        ? `Compra cancelada por completo. Ahorraste ${dinero(r.interesAhorrado)} en intereses.`
-        : `Prepago aplicado: te quedan ${r.nuevasCuotas.length} cuotas y ahorras ${dinero(r.interesAhorrado)} en intereses.`,
+        ? `Compra cancelada por completo. Ahorraste ${dinero(r.interesAhorrado, moneda)} en intereses.`
+        : `Prepago aplicado: te quedan ${r.nuevasCuotas.length} cuotas y ahorras ${dinero(r.interesAhorrado, moneda)} en intereses.`,
     };
   } catch (e) {
     return { error: mensajeError(e) };

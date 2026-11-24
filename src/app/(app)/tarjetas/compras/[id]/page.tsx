@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Encabezado, InsigniaEstado, Tarjeta, TituloSeccion } from "@/components/ui";
-import { num, obtenerTarjetas } from "@/lib/datos";
+import { num, obtenerMonedaCuenta, obtenerTarjetas } from "@/lib/datos";
 import { fechaCorta, hoyLima } from "@/lib/fechas";
 import { diferenciaConBanco, resumirDeuda, teaATem } from "@/lib/finanzas";
 import { dinero, porcentaje } from "@/lib/formato";
@@ -17,11 +17,12 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
   const { id } = await params;
   if (!esUuid(id)) notFound();
   const { supabase } = await requerirUsuario();
-  const [{ data: c }, { data: cuotasData }, { data: prepagosData }, tarjetas] = await Promise.all([
+  const [{ data: c }, { data: cuotasData }, { data: prepagosData }, tarjetas, moneda] = await Promise.all([
     supabase.from("compras_cuotas").select("*").eq("id", id).maybeSingle(),
     supabase.from("cuotas").select("*").eq("compra_id", id).order("numero"),
     supabase.from("prepagos").select("*").eq("compra_id", id).order("creado_en"),
     obtenerTarjetas(),
+    obtenerMonedaCuenta(),
   ]);
   if (!c) notFound();
   const compra = num(c as CompraCuotas, ["monto_total", "tea_pct", "cuota_mensual", "cuota_banco"]);
@@ -45,10 +46,10 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
       <Tarjeta className="mb-4">
         <dl className="grid grid-cols-2 gap-y-2 text-sm">
           <dt className="text-tenue">Monto de la compra</dt>
-          <dd className="text-right font-semibold num">{dinero(compra.monto_total)}</dd>
+          <dd className="text-right font-semibold num">{dinero(compra.monto_total, moneda)}</dd>
           <dt className="text-tenue">Cuotas</dt>
           <dd className="text-right num">
-            {compra.numero_cuotas} × {dinero(compra.cuota_mensual)}
+            {compra.numero_cuotas} × {dinero(compra.cuota_mensual, moneda)}
           </dd>
           <dt className="text-tenue">TEA / TEM</dt>
           <dd className="text-right num">
@@ -58,19 +59,19 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
             <>
               <dt className="text-tenue">Cuota del banco</dt>
               <dd className="text-right num">
-                {dinero(compra.cuota_banco)}{" "}
+                {dinero(compra.cuota_banco, moneda)}{" "}
                 <span className="text-xs text-tenue">({porcentaje(diferenciaConBanco(compra.cuota_mensual, compra.cuota_banco))})</span>
               </dd>
             </>
           )}
           <dt className="text-tenue">Interés del cronograma</dt>
-          <dd className="text-right text-red-400 num">{dinero(interesTotal)}</dd>
+          <dd className="text-right text-red-400 num">{dinero(interesTotal, moneda)}</dd>
           <dt className="text-tenue">Deuda pendiente</dt>
-          <dd className="text-right font-bold num">{dinero(deuda.deudaTotal)}</dd>
+          <dd className="text-right font-bold num">{dinero(deuda.deudaTotal, moneda)}</dd>
           {ahorrado > 0 && (
             <>
               <dt className="text-tenue">Interés ahorrado por prepagos</dt>
-              <dd className="text-right font-semibold text-emerald-400 num">{dinero(ahorrado)}</dd>
+              <dd className="text-right font-semibold text-emerald-400 num">{dinero(ahorrado, moneda)}</dd>
             </>
           )}
         </dl>
@@ -84,6 +85,7 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
           <TituloSeccion>Prepagar cuotas</TituloSeccion>
           <FormPrepago
             compraId={compra.id}
+            moneda={moneda}
             teaPct={compra.tea_pct}
             pendientes={pendientes.map(({ numero, fecha_vencimiento, capital, interes, monto }) => ({
               numero,
@@ -142,9 +144,9 @@ export default async function PaginaCompra({ params }: { params: Promise<{ id: s
                   {fechaCorta(p.fecha)} · {p.cuotas_antes} → {p.cuotas_despues} cuotas
                 </span>
                 <span className="text-right num">
-                  {dinero(p.monto)}
+                  {dinero(p.monto, moneda)}
                   <br />
-                  <span className="text-xs text-emerald-400">ahorro {dinero(p.interes_ahorrado)}</span>
+                  <span className="text-xs text-emerald-400">ahorro {dinero(p.interes_ahorrado, moneda)}</span>
                 </span>
               </li>
             ))}

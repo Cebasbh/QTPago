@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreditCard, Plus } from "lucide-react";
 import { Encabezado, EnlaceBoton, Tarjeta, Vacio } from "@/components/ui";
-import { obtenerTarjetas } from "@/lib/datos";
+import { obtenerMonedaCuenta, obtenerTarjetas } from "@/lib/datos";
 import { agruparPorVencimiento, deudaPorTarjeta, obtenerCuotas } from "@/lib/deuda";
 import { fechaCorta } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
@@ -10,7 +10,7 @@ import { dinero } from "@/lib/formato";
 export const metadata: Metadata = { title: "Tarjetas" };
 
 export default async function PaginaTarjetas() {
-  const [tarjetas, pendientes] = await Promise.all([obtenerTarjetas(), obtenerCuotas({ estado: "pendiente" })]);
+  const [tarjetas, pendientes, moneda] = await Promise.all([obtenerTarjetas(), obtenerCuotas({ estado: "pendiente" }), obtenerMonedaCuenta()]);
   const deudas = deudaPorTarjeta(pendientes);
   const proximos = agruparPorVencimiento(pendientes);
   const deudaTotal = [...deudas.values()].reduce((s, d) => s + d.deudaTotal, 0);
@@ -37,7 +37,7 @@ export default async function PaginaTarjetas() {
         <>
           <Tarjeta className="mb-4 border-marca-100 bg-gradient-to-br from-marca-50 via-superficie to-superficie">
             <p className="text-sm text-tenue">Deuda total en tarjetas</p>
-            <p className="text-3xl font-bold num">{dinero(deudaTotal)}</p>
+            <p className="text-3xl font-bold num">{dinero(deudaTotal, moneda)}</p>
             <p className="mt-1 text-xs text-tenue">Incluye capital e intereses de todas las cuotas por vencer.</p>
           </Tarjeta>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -59,7 +59,7 @@ export default async function PaginaTarjetas() {
                         <p className="text-xs text-tenue">{t.entidad_bancaria}</p>
                       </div>
                       <div className="text-right">
-                        <p className="font-bold num">{dinero(d?.deudaTotal ?? 0)}</p>
+                        <p className="font-bold num">{dinero(d?.deudaTotal ?? 0, moneda)}</p>
                         <p className="text-xs text-tenue">deuda total</p>
                       </div>
                     </div>
@@ -68,13 +68,13 @@ export default async function PaginaTarjetas() {
                         Próximo pago
                         <br />
                         <span className="text-sm font-semibold text-texto num">
-                          {prox ? `${dinero(prox.monto)} · ${fechaCorta(prox.fecha_vencimiento)}` : "—"}
+                          {prox ? `${dinero(prox.monto, moneda)} · ${fechaCorta(prox.fecha_vencimiento)}` : "—"}
                         </span>
                       </p>
                       <p className="text-right">
                         Línea disponible
                         <br />
-                        <span className="text-sm font-semibold text-texto num">{disponible != null ? dinero(disponible) : "—"}</span>
+                        <span className="text-sm font-semibold text-texto num">{disponible != null ? dinero(disponible, moneda) : "—"}</span>
                       </p>
                     </div>
                   </Tarjeta>

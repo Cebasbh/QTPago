@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Pencil } from "lucide-react";
 import { Encabezado, Tarjeta, TituloSeccion, Vacio } from "@/components/ui";
-import { num, obtenerTarjetas } from "@/lib/datos";
+import { num, obtenerMonedaCuenta, obtenerTarjetas } from "@/lib/datos";
 import { agruparPorVencimiento, obtenerCuotas } from "@/lib/deuda";
 import { fechaCorta } from "@/lib/fechas";
 import { resumirDeuda } from "@/lib/finanzas";
@@ -18,9 +18,10 @@ export default async function PaginaTarjeta({ params }: { params: Promise<{ id: 
   const tarjeta = (await obtenerTarjetas()).find((t) => t.id === id);
   if (!tarjeta) notFound();
   const { supabase } = await requerirUsuario();
-  const [pendientes, { data: comprasData }] = await Promise.all([
+  const [pendientes, { data: comprasData }, moneda] = await Promise.all([
     obtenerCuotas({ estado: "pendiente", tarjetaId: id }),
     supabase.from("compras_cuotas").select("*").eq("tarjeta_id", id).order("fecha_compra", { ascending: false }).limit(50),
+    obtenerMonedaCuenta(),
   ]);
   const compras = (comprasData ?? []).map((c) => num(c as CompraCuotas, ["monto_total", "tea_pct", "cuota_mensual", "cuota_banco"]));
   const deuda = resumirDeuda(pendientes);
@@ -43,15 +44,15 @@ export default async function PaginaTarjeta({ params }: { params: Promise<{ id: 
 
       <Tarjeta className="mb-4">
         <TituloSeccion>Deuda real</TituloSeccion>
-        <p className="text-3xl font-bold num">{dinero(deuda.deudaTotal)}</p>
+        <p className="text-3xl font-bold num">{dinero(deuda.deudaTotal, moneda)}</p>
         <dl className="mt-2 grid grid-cols-3 gap-2 text-xs text-tenue">
           <div>
             <dt>Capital</dt>
-            <dd className="text-sm font-semibold text-texto num">{dinero(deuda.capitalPendiente)}</dd>
+            <dd className="text-sm font-semibold text-texto num">{dinero(deuda.capitalPendiente, moneda)}</dd>
           </div>
           <div>
             <dt>Intereses por pagar</dt>
-            <dd className="text-sm font-semibold text-red-400 num">{dinero(deuda.interesPendiente)}</dd>
+            <dd className="text-sm font-semibold text-red-400 num">{dinero(deuda.interesPendiente, moneda)}</dd>
           </div>
           <div>
             <dt>Cuotas pendientes</dt>
@@ -70,7 +71,7 @@ export default async function PaginaTarjeta({ params }: { params: Promise<{ id: 
               <li key={v.fecha_vencimiento} className="py-2">
                 <div className="flex justify-between font-medium">
                   <span>{fechaCorta(v.fecha_vencimiento)}</span>
-                  <span className="num">{dinero(v.monto)}</span>
+                  <span className="num">{dinero(v.monto, moneda)}</span>
                 </div>
                 <ul className="mt-0.5 space-y-0.5 text-xs text-tenue">
                   {v.cuotas.map((c) => (
@@ -78,7 +79,7 @@ export default async function PaginaTarjeta({ params }: { params: Promise<{ id: 
                       <span className="truncate">
                         {c.descripcion || "Compra"} · {c.numero}/{c.numero_cuotas}
                       </span>
-                      <span className="num">{dinero(c.monto)}</span>
+                      <span className="num">{dinero(c.monto, moneda)}</span>
                     </li>
                   ))}
                 </ul>
@@ -104,11 +105,11 @@ export default async function PaginaTarjeta({ params }: { params: Promise<{ id: 
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{c.descripcion || "Compra"}</p>
                     <p className="text-xs text-tenue">
-                      {fechaCorta(c.fecha_compra)} · {c.numero_cuotas} cuota{c.numero_cuotas > 1 ? "s" : ""} de {dinero(c.cuota_mensual)}
+                      {fechaCorta(c.fecha_compra)} · {c.numero_cuotas} cuota{c.numero_cuotas > 1 ? "s" : ""} de {dinero(c.cuota_mensual, moneda)}
                     </p>
                   </div>
                   <div className="text-right text-xs">
-                    <p className="text-sm font-semibold num">{dinero(c.monto_total)}</p>
+                    <p className="text-sm font-semibold num">{dinero(c.monto_total, moneda)}</p>
                     <p className={c.estado === "activa" ? "text-amber-400" : "text-emerald-400"}>
                       {c.estado === "activa"
                         ? `${pendientesPorCompra.get(c.id) ?? 0} por pagar`
