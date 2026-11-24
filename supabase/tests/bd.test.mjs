@@ -173,5 +173,51 @@ ok(movimientosU2.length === 1 && movimientosU2[0].moneda_codigo === "PEN", "CP-0
 await db.query("update movimientos set moneda_codigo = 'PEN' where owner_id = $1", [U1]);
 await db.query("delete from movimientos where owner_id = $1", [U2]);
 
+// Configuración financiera: nombres únicos en cada cuenta, cambios que no rompen los movimientos y aislamiento.
+await como(U1, async () => {
+  const repetida = await falla(() => q("insert into categorias (nombre, tipo) values (' TRANSPORTE ', 'gasto')"));
+  const otroTipo = await falla(() => q("insert into categorias (nombre, tipo) values ('Transporte', 'ingreso')"));
+  ok(repetida === "23505" && otroTipo === null, `una categoría no repite nombre en su tipo, sin importar mayúsculas ni espacios, pero sí puede repetirlo en el otro (${repetida})`);
+  await q("delete from categorias where nombre = 'Transporte' and tipo = 'ingreso'");
+  const metodoRepetido = await falla(() => q("insert into metodos_pago (nombre, tipo) values ('efectivo ', 'efectivo')"));
+  const yape = (await q("select id from metodos_pago where nombre = 'Yape / Plin'"))[0].id;
+  const renombrado = await falla(() => q("update metodos_pago set nombre = 'EFECTIVO' where id = $1", [yape]));
+  ok(metodoRepetido === "23505" && renombrado === "23505", `un método de pago no repite nombre en la cuenta, ni al crearlo ni al renombrarlo (${metodoRepetido}, ${renombrado})`);
+  const tarjetaRepetida = await falla(() => q("insert into tarjetas (alias, entidad_bancaria, dia_corte, dia_pago) values ('visa', 'BBVA', 1, 1)"));
+  ok(tarjetaRepetida === "23505", `dos tarjetas de la misma cuenta no pueden llamarse igual, porque su método de pago lleva su nombre (${tarjetaRepetida})`);
+});
+await como(U2, async () => {
+  const deOtraCuenta = await falla(() => q("insert into metodos_pago (nombre, tipo) values ('Tarjeta Visa', 'debito')"));
+  ok(deOtraCuenta === null, "otra cuenta sí puede usar un nombre de método que ya existe en la primera");
+  await q("delete from metodos_pago where nombre = 'Tarjeta Visa'");
+});
+await como(U1, async () => {
+  const efectivo = (await q("select id from metodos_pago where nombre = 'Efectivo'"))[0].id;
+  const salud = (await q("select id from categorias where nombre = 'Salud'"))[0].id;
+  const mov = (await q(`insert into movimientos (tipo, monto, fecha, categoria_id, metodo_pago_id, moneda_codigo)
+    values ('gasto', 50, '2026-11-20', $1, $2, 'PEN') returning id`, [salud, efectivo]))[0].id;
+  await q("update categorias set nombre = 'Médico', color = '#0ea5e9', activo = false where id = $1", [salud]);
+  await q("update metodos_pago set nombre = 'Caja chica', activo = false where id = $1", [efectivo]);
+  const visto = (await q(`select m.monto::text monto, c.nombre categoria, p.nombre metodo from movimientos m
+    join categorias c on c.id = m.categoria_id join metodos_pago p on p.id = m.metodo_pago_id where m.id = $1`, [mov]))[0];
+  const borrar = await falla(() => q("delete from categorias where id = $1", [salud]));
+  ok(visto?.monto === "50.00" && visto.categoria === "Médico" && visto.metodo === "Caja chica" && borrar === "23503",
+    `renombrar y desactivar una categoría y un método no cambia el movimiento que los usa, y una categoría con movimientos no se borra (${borrar})`);
+  await q("delete from movimientos where id = $1", [mov]);
+  await q("update categorias set nombre = 'Salud', color = '#ef4444', activo = true where id = $1", [salud]);
+  await q("update metodos_pago set nombre = 'Efectivo', activo = true where id = $1", [efectivo]);
+});
+const deU1 = (await q("select (select id from categorias where owner_id = $1 limit 1) cat, (select id from metodos_pago where owner_id = $1 and tipo = 'efectivo' order by creado_en limit 1) met", [U1]))[0];
+await como(U2, async () => {
+  const filas = [
+    await db.query("update categorias set nombre = 'Intruso' where id = $1", [deU1.cat]),
+    await db.query("update metodos_pago set activo = false where id = $1", [deU1.met]),
+    await db.query("update tarjetas set dia_pago = 1 where id = $1", [tarjeta]),
+    await db.query("delete from tarjetas where id = $1", [tarjeta]),
+  ].map((r) => r.affectedRows);
+  const crear = await falla(() => q("insert into tarjetas (owner_id, alias, entidad_bancaria, dia_corte, dia_pago) values ($1, 'X', 'Y', 1, 1)", [U1]));
+  ok(filas.every((n) => n === 0) && crear === "42501", `otra cuenta no cambia, desactiva ni borra categorías, métodos ni tarjetas ajenas, ni crea una tarjeta a nombre de otra (${filas.join(", ")}, ${crear})`);
+});
+
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);
