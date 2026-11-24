@@ -11,11 +11,15 @@
 // la BD dejara pasar el cambio, la clave foránea anularía la sentencia completa.
 // Para el cambio de moneda crea en la cuenta de prueba dos movimientos del mes y una tarjeta (más el
 // movimiento que registra el formulario) y los borra al terminar, también si una prueba falla.
-// No crea cuentas ni imprime claves, tokens, cookies ni los datos originales de la cuenta. El cierre de
+// No imprime claves, tokens, cookies ni los datos originales de la cuenta. El cierre de
 // sesión de Supabase es global: al terminar no queda ninguna sesión de la cuenta de prueba, tampoco en
 // otros dispositivos.
+// La foto de perfil, el cambio de contraseña y la eliminación de la cuenta se prueban aparte, con una cuenta
+// desechable (qa.qtpago+desechable-<ms>@example.com, contraseñas aleatorias que no se imprimen): la cuenta de prueba
+// nunca se elimina ni cambia de contraseña. Esa parte necesita la migración 0003 aplicada y elimina su cuenta al final.
 // Uso: npm run test:hu02
 import { execSync, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -514,6 +518,205 @@ async function pruebas() {
   }
 }
 
+// ---------- Foto de perfil, contraseña y eliminación de la cuenta (con una cuenta desechable) ----------
+// Si algo falla antes de eliminarla con la app, se elimina por la API como ese mismo usuario (borra sus fotos y llama
+// a eliminar_cuenta con una sesión recién abierta); nunca con permisos de administrador.
+const OTRO_USUARIO = "00000000-0000-4000-8000-000000000000";
+// PNG de 1 × 1 px y un archivo que empieza como JPEG: el servidor reconoce el tipo por los primeros bytes.
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 1), Buffer.from([0xff, 0xd9])]);
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "setiembre", "octubre", "noviembre", "diciembre"];
+const MC = {
+  fotoGuardada: "status: Foto actualizada.",
+  fotoTipo: "alert: La foto debe ser JPG, PNG o WebP.",
+  fotoPeso: "alert: La foto debe pesar como máximo 2 MB.",
+  fotoQuitada: "status: Quitamos tu foto.",
+  claveActualMal: "alert: La contraseña actual no es correcta.",
+  claveCorta: "alert: La contraseña debe tener al menos 15 caracteres.",
+  claveDistinta: "alert: Las contraseñas no coinciden.",
+  claveIgual: "alert: La nueva contraseña debe ser distinta de la actual.",
+  claveCambiada: "status: Contraseña actualizada. Cerramos tu sesión en los demás dispositivos.",
+  correoMal: "alert: Escribe tu correo tal como aparece arriba para confirmar.",
+  claveMal: "alert: La contraseña no es correcta.",
+};
+const desechable = {
+  correo: `qa.qtpago+desechable-${Date.now()}@example.com`,
+  clave: randomBytes(18).toString("base64url"),
+  claveAnterior: null,
+  id: null,
+  eliminada: false,
+};
+const conBoton = (texto) => (f) => f.texto.includes(texto) && f.ocultos.some((o) => o.nombre.startsWith("$ACTION"));
+const archivo = (bytes, nombre, tipo) => new File([bytes], nombre, { type: tipo });
+const fotoDelAvatar = (html) => entidades(html.match(/<img\b[^>]*src="(\/ajustes\/cuenta\/foto\?v=[^"]+)"/)?.[1] ?? "") || null;
+/** Hoy en Lima en palabras («16 de noviembre de 2026»), calculado aparte de la app. */
+function fechaDeHoy() {
+  const [y, m, d] = hoyLima().split("-").map(Number);
+  return `${d} de ${MESES[m - 1]} de ${y}`;
+}
+/** Como pedir(), pero devuelve el cuerpo en bytes y las cabeceras (para la foto). */
+async function pedirBytes(ruta, tarro, cabeceras = {}) {
+  const headers = { ...cabeceras };
+  if (tarro?.m.size) headers.cookie = tarro.cabecera();
+  const res = await fetch(BASE + ruta, { redirect: "manual", headers });
+  tarro?.absorber(res);
+  return { status: res.status, location: res.headers.get("location"), headers: res.headers, cuerpo: Buffer.from(await res.arrayBuffer()) };
+}
+async function eliminarDesechablePorApi() {
+  for (const clave of [desechable.clave, desechable.claveAnterior].filter(Boolean)) {
+    const api = apiCon();
+    const { data, error } = await api.auth.signInWithPassword({ email: desechable.correo, password: clave });
+    if (error) continue;
+    const cubeta = api.storage.from("avatares");
+    const { data: archivos } = await cubeta.list(data.user.id);
+    if (archivos?.length) await cubeta.remove(archivos.map((a) => `${data.user.id}/${a.name}`));
+    return !(await api.rpc("eliminar_cuenta")).error;
+  }
+  return false;
+}
+
+async function pruebasCuentaDesechable() {
+  for (let i = 0; !(await responde()); i++) {
+    if (i > 60) throw new Error("El servidor no arrancó.");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  // 0003 aplicada: sin sesión, eliminar_cuenta existe pero no se puede ejecutar (si no existiera, PGRST202).
+  const anon = await apiCon().rpc("eliminar_cuenta");
+  if (anon.error?.code !== "42501") {
+    ok(false, `La migración 0003 no parece aplicada (eliminar_cuenta sin sesión respondió ${anon.error?.code ?? "sin error"}); no se crea la cuenta desechable.`);
+    return;
+  }
+  ok(true, "sin sesión no se puede llamar a eliminar_cuenta (42501)");
+
+  const { data: alta, error: eAlta } = await apiCon().auth.signUp({
+    email: desechable.correo, password: desechable.clave, options: { data: { nombres: "Prueba", apellidos: "Desechable" } },
+  });
+  if (eAlta || !alta.user) {
+    ok(false, `No se pudo crear la cuenta desechable (${eAlta?.code ?? eAlta?.message ?? "sin usuario"})`);
+    return;
+  }
+  desechable.id = alta.user.id;
+  const D = new Tarro();
+  const l = await enviar("/login", { correo: desechable.correo, clave: desechable.clave }, D);
+  if (l.status !== 303) {
+    ok(false, `No se pudo iniciar sesión con la cuenta desechable (${l.avisos.join(" ") || l.status})`);
+    return;
+  }
+  marcarGastosFijos(D);
+  // Candado: la contraseña y la eliminación solo se prueban con la cuenta desechable, nunca con la cuenta de prueba.
+  const sesionD = leerSesion(D)?.user?.email?.toLowerCase();
+  if (sesionD !== desechable.correo.toLowerCase() || sesionD === CORREO) {
+    ok(false, "La sesión no es de la cuenta desechable: no se prueban la contraseña ni la eliminación.");
+    return;
+  }
+  const token = () => leerSesion(D).access_token;
+  const enMiCuenta = (boton, campos) => enviar("/ajustes/cuenta", campos, D, conBoton(boton));
+
+  // «Miembro desde»
+  const c = await pedir("/ajustes/cuenta", D);
+  const desde = entidades(c.html.match(/<dt\b[^>]*>Miembro desde<\/dt>\s*<dd\b[^>]*>([^<]*)<\/dd>/)?.[1] ?? "");
+  ok(c.status === 200 && desde === fechaDeHoy(), `Mi cuenta muestra «Miembro desde ${desde}» (alta de hoy en Lima)`);
+  ok(fotoDelAvatar(c.html) === null && c.html.includes(">PD<"), "sin foto, Mi cuenta muestra las iniciales");
+  ok(!c.html.includes("Quitar foto"), "sin foto no se ofrece «Quitar foto»");
+
+  // Foto de perfil
+  const disfrazada = await enMiCuenta("Subir foto", { foto: archivo(Buffer.from("<svg onload=alert(1)>"), "foto.jpg", "image/jpeg") });
+  ok(disfrazada.avisos.includes(MC.fotoTipo), `un SVG con nombre .jpg se rechaza (${disfrazada.avisos.join(" | ")})`);
+  const grande = Buffer.concat([PNG.subarray(0, 8), Buffer.alloc(2 * 1024 * 1024 + 1 - 8)]);
+  const pesada = await enMiCuenta("Subir foto", { foto: archivo(grande, "grande.png", "image/png") });
+  ok(pesada.avisos.includes(MC.fotoPeso), `una foto de 2 MB + 1 byte se rechaza (${pesada.avisos.join(" | ")})`);
+  const s1 = await enMiCuenta("Subir foto", { foto: archivo(PNG, "yo.png", "image/png") });
+  ok(s1.avisos.includes(MC.fotoGuardada), `sube una foto PNG (${s1.avisos.join(" | ")})`);
+  const src1 = fotoDelAvatar((await pedir("/ajustes/cuenta", D)).html);
+  const f1 = src1 ? await pedirBytes(src1, D) : { status: 0, headers: new Headers(), cuerpo: Buffer.alloc(0) };
+  ok(f1.status === 200 && f1.headers.get("content-type") === "image/png" && f1.cuerpo.equals(PNG),
+    "Mi cuenta muestra la foto y la ruta privada entrega exactamente la imagen subida");
+  ok(f1.headers.get("cache-control") === "private, no-cache" && f1.headers.get("x-content-type-options") === "nosniff" && !!f1.headers.get("etag"),
+    "la foto se entrega sin caché compartida, con ETag y sin que el navegador adivine el tipo");
+  const f304 = src1 ? await pedirBytes(src1, D, { "if-none-match": f1.headers.get("etag") }) : { status: 0 };
+  ok(f304.status === 304, "si el navegador ya tiene la foto, la respuesta es 304 sin volver a enviarla");
+  const sinSesion = src1 ? await pedirBytes(src1, new Tarro()) : { status: 0, location: null };
+  ok(sinSesion.status === 307 && sinSesion.location?.startsWith("/login"), "sin sesión, la foto no se entrega (lleva a /login)");
+  const ruta1 = decodeURIComponent(src1?.split("v=")[1] ?? "");
+  ok(new RegExp(`^${desechable.id}/\\d+\\.png$`).test(ruta1), "la foto se guarda en la carpeta del usuario con un nombre que pone el servidor");
+
+  // Reglas de la BD y de Storage, directo por la API (sin pasar por la app)
+  ok(!!(await apiCon().storage.from("avatares").download(ruta1)).error, "sin sesión, la API de Storage no entrega la foto");
+  const ajena = await apiCon(token()).storage.from("avatares").upload(`${OTRO_USUARIO}/1.png`, PNG, { contentType: "image/png" });
+  ok(!!ajena.error, "un usuario no puede subir archivos a la carpeta de otro");
+  const rutaAjena = await apiCon(token()).from("perfiles").update({ foto_ruta: `${OTRO_USUARIO}/1.png` }).eq("id", desechable.id);
+  ok(rutaAjena.error?.code === "23514", `el perfil no acepta una foto de otra carpeta (${rutaAjena.error?.code ?? "aceptada"})`);
+
+  const s2 = await enMiCuenta("Subir foto", { foto: archivo(JPEG, "otra.jpg", "image/jpeg") });
+  const { data: lista2 } = await apiCon(token()).storage.from("avatares").list(desechable.id);
+  ok(s2.avisos.includes(MC.fotoGuardada) && lista2?.length === 1 && lista2[0].name.endsWith(".jpg"),
+    `al cambiar la foto se borra la anterior (quedan ${lista2?.length ?? "?"} archivos)`);
+  const quitada = await enMiCuenta("Quitar foto", {});
+  const { data: lista3 } = await apiCon(token()).storage.from("avatares").list(desechable.id);
+  ok(quitada.avisos.includes(MC.fotoQuitada) && lista3?.length === 0 && fotoDelAvatar((await pedir("/ajustes/cuenta", D)).html) === null,
+    "«Quitar foto» la saca del perfil y borra el archivo");
+  ok((await pedirBytes("/ajustes/cuenta/foto?v=x", D)).status === 404, "sin foto, la ruta responde 404");
+  await enMiCuenta("Subir foto", { foto: archivo(PNG, "yo.png", "image/png") });
+
+  // Cambio de contraseña
+  const nueva = randomBytes(18).toString("base64url");
+  const cambiar = (actual, n = nueva, repetida = n) => enMiCuenta("Cambiar contraseña", { clave_actual: actual, clave_nueva: n, clave_nueva2: repetida });
+  const r1 = await cambiar("no es la contraseña actual");
+  const r2 = await cambiar(desechable.clave, "catorce letras");
+  const r3 = await cambiar(desechable.clave, nueva, `${nueva}!`);
+  const r4 = await cambiar(desechable.clave, desechable.clave);
+  ok(r1.avisos.includes(MC.claveActualMal) && r2.avisos.includes(MC.claveCorta) && r3.avisos.includes(MC.claveDistinta) && r4.avisos.includes(MC.claveIgual),
+    "con la contraseña actual incorrecta, la nueva corta, la repetición distinta o igual a la actual no se cambia");
+  const otroEquipo = apiCon();
+  const { data: otra } = await otroEquipo.auth.signInWithPassword({ email: desechable.correo, password: desechable.clave });
+  const r5 = await cambiar(desechable.clave);
+  ok(r5.avisos.includes(MC.claveCambiada), `con la contraseña actual correcta se cambia (${r5.avisos.join(" | ")})`);
+  if (r5.avisos.includes(MC.claveCambiada)) {
+    desechable.claveAnterior = desechable.clave;
+    desechable.clave = nueva;
+  }
+  const refresco = await otroEquipo.auth.refreshSession({ refresh_token: otra?.session?.refresh_token ?? "" });
+  ok(!!refresco.error, `la sesión abierta en otro dispositivo queda cerrada (${refresco.error?.code ?? "sigue activa"})`);
+  ok((await pedir("/ajustes/cuenta", D)).status === 200, "la sesión del navegador que cambió la contraseña sigue abierta");
+  const conVieja = await apiCon().auth.signInWithPassword({ email: desechable.correo, password: desechable.claveAnterior ?? "" });
+  const nuevaApi = apiCon();
+  const conNueva = await nuevaApi.auth.signInWithPassword({ email: desechable.correo, password: nueva });
+  ok(conVieja.error?.code === "invalid_credentials" && !conNueva.error, "se entra con la nueva contraseña y no con la anterior");
+  await nuevaApi.auth.signOut({ scope: "local" });
+
+  // Eliminar cuenta
+  const borrar = (correo, clave) => enMiCuenta("Eliminar mi cuenta", { confirmar_correo: correo, confirmar_clave: clave });
+  const b1 = await borrar("otra@example.com", desechable.clave);
+  const b2 = await borrar(desechable.correo, "no es la contraseña");
+  ok(b1.avisos.includes(MC.correoMal) && b2.avisos.includes(MC.claveMal) && (await pedir("/ajustes/cuenta", D)).status === 200,
+    "con otro correo o con la contraseña incorrecta la cuenta no se elimina");
+  const b3 = await borrar(desechable.correo.toUpperCase(), desechable.clave);
+  desechable.eliminada = b3.status === 303 && b3.location === "/login";
+  ok(desechable.eliminada && D.sesiones().length === 0, `con el correo y la contraseña se elimina la cuenta, se cierra la sesión y lleva a /login (${b3.status} ${b3.location})`);
+  const despues = await apiCon().auth.signInWithPassword({ email: desechable.correo, password: desechable.clave });
+  ok(despues.error?.code === "invalid_credentials", "la cuenta eliminada ya no puede iniciar sesión");
+  ok((await pedir("/ajustes/cuenta", D)).status === 307, "tras eliminarla, Mi cuenta lleva a /login");
+}
+
+/** Si la prueba no llegó a eliminar la cuenta desechable, la elimina; con DATABASE_URL comprueba que no quede nada. */
+async function cerrarCuentaDesechable() {
+  if (!desechable.id) return;
+  if (!desechable.eliminada) ok(await eliminarDesechablePorApi().catch(() => false), "La cuenta desechable se eliminó por la API al terminar");
+  if (!process.env.DATABASE_URL) {
+    info("Sin DATABASE_URL: no se comprueba en la BD que no quede nada de la cuenta eliminada.");
+    return;
+  }
+  const quedan = await bdLectura(async (q) => (await q(
+    `select (select count(*) from auth.users where id = $1)::int usuario, (select count(*) from public.perfiles where id = $1)::int perfil,
+            (select count(*) from public.categorias where owner_id = $1)::int categorias, (select count(*) from public.metodos_pago where owner_id = $1)::int metodos,
+            (select count(*) from auth.sessions where user_id = $1)::int sesiones,
+            (select count(*) from storage.objects where bucket_id = 'avatares' and name like $2)::int fotos,
+            (select count(*) from auth.users where email like 'qa.qtpago+desechable-%')::int desechables`,
+    [desechable.id, `${desechable.id}/%`],
+  ))[0]);
+  ok(Object.values(quedan).every((n) => n === 0), `en la BD no queda nada de la cuenta eliminada ni cuentas desechables ${JSON.stringify(quedan)}`);
+}
+
 try {
   await pruebas();
 } catch (e) {
@@ -523,6 +726,18 @@ try {
     await restaurar();
   } catch (e) {
     ok(false, String(e.message));
+  }
+}
+// Foto, contraseña y eliminación: con su propia cuenta, así que corren aunque falle lo anterior.
+try {
+  await pruebasCuentaDesechable();
+} catch (e) {
+  ok(false, `Error inesperado con la cuenta desechable: ${String(e?.message ?? e).split("\n")[0]}`);
+} finally {
+  try {
+    await cerrarCuentaDesechable();
+  } catch (e) {
+    ok(false, `No se pudo cerrar la cuenta desechable: ${String(e?.message ?? e).split("\n")[0]}`);
   }
   detener();
 }

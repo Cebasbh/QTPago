@@ -32,11 +32,31 @@ await db.exec(`
   create table auth.users (id uuid primary key, raw_user_meta_data jsonb default '{}');
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  -- Igual que en Supabase: los claims del token (amr, sub…) en formato JSON.
+  create function auth.jwt() returns jsonb language sql stable as
+    $$ select coalesce(nullif(current_setting('request.jwt.claim', true), ''), nullif(current_setting('request.jwt.claims', true), ''))::jsonb $$;
   grant usage on schema auth to authenticated, anon;
   grant usage on schema public to authenticated, anon;
   -- Como en Supabase: cada tabla nueva de public nace con todos los privilegios para anon y authenticated
   -- (privilegios por defecto); los limitan RLS y los REVOKE de las migraciones.
   alter default privileges in schema public grant all on tables to anon, authenticated;
+  -- Storage al estilo Supabase: cubetas, archivos con RLS activado y sin políticas (las agregan las migraciones),
+  -- y storage.foldername copiada del proyecto real.
+  create schema storage;
+  create table storage.buckets (id text primary key, name text not null, public boolean default false,
+    file_size_limit bigint, allowed_mime_types text[]);
+  create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets (id),
+    name text not null, owner uuid default auth.uid(), unique (bucket_id, name));
+  alter table storage.objects enable row level security;
+  create function storage.foldername(name text) returns text[] language plpgsql immutable as $$
+    declare _parts text[];
+    begin
+      select string_to_array(name, '/') into _parts;
+      return _parts[1 : array_length(_parts, 1) - 1];
+    end $$;
+  grant usage on schema storage to authenticated, anon;
+  grant all on storage.objects to authenticated, anon;
+  grant select on storage.buckets to authenticated, anon;
 `);
 await db.exec(sql);
 console.log("Migración aplicada OK");
@@ -218,6 +238,86 @@ await como(U2, async () => {
   const crear = await falla(() => q("insert into tarjetas (owner_id, alias, entidad_bancaria, dia_corte, dia_pago) values ($1, 'X', 'Y', 1, 1)", [U1]));
   ok(filas.every((n) => n === 0) && crear === "42501", `otra cuenta no cambia, desactiva ni borra categorías, métodos ni tarjetas ajenas, ni crea una tarjeta a nombre de otra (${filas.join(", ")}, ${crear})`);
 });
+
+// Foto de perfil: la ruta solo apunta a la carpeta propia y con el nombre que pone el servidor.
+await como(U1, async () => {
+  const propia = await falla(() => q("update perfiles set foto_ruta = $1 where id = $2", [`${U1}/1732400000000.png`, U1]));
+  const rechazos = [];
+  for (const ruta of [`${U2}/1732400000000.png`, `${U1}/../${U2}/1.png`, `${U1}/1732400000000.svg`, `${U1}/foto.png`, `${U1}/sub/1.png`]) {
+    rechazos.push(await falla(() => q("update perfiles set foto_ruta = $1 where id = $2", [ruta, U1])));
+  }
+  ok(propia === null && rechazos.every((c) => c === "23514"), `la foto solo puede estar en la carpeta propia con nombre <milisegundos>.jpg|png|webp (${rechazos.join(", ")})`);
+  const ajena = await db.query("update perfiles set foto_ruta = null where id = $1", [U2]);
+  ok(ajena.affectedRows === 0, "nadie cambia la foto del perfil de otro");
+  await q("update perfiles set foto_ruta = null where id = $1", [U1]);
+});
+
+// Cubeta privada «avatares»: cada usuario sube, ve y borra solo su carpeta; sin sesión no se ve nada.
+const cubeta = (await q("select public, file_size_limit::int limite, allowed_mime_types tipos from storage.buckets where id = 'avatares'"))[0];
+ok(cubeta?.public === false && cubeta.limite === 2097152 && cubeta.tipos.join() === "image/jpeg,image/png,image/webp",
+  "la cubeta avatares es privada, de 2 MB y solo JPG, PNG y WebP");
+await db.exec("insert into storage.buckets (id, name) values ('otra', 'otra')");
+await como(U1, async () => {
+  const propia = await falla(() => q("insert into storage.objects (bucket_id, name) values ('avatares', $1)", [`${U1}/1.png`]));
+  const ajena = await falla(() => q("insert into storage.objects (bucket_id, name) values ('avatares', $1)", [`${U2}/1.png`]));
+  const otraCubeta = await falla(() => q("insert into storage.objects (bucket_id, name) values ('otra', $1)", [`${U1}/1.png`]));
+  const raiz = await falla(() => q("insert into storage.objects (bucket_id, name) values ('avatares', '1.png')"));
+  ok(propia === null && ajena === "42501" && otraCubeta === "42501" && raiz === "42501",
+    `cada usuario sube solo a su carpeta de avatares, no a la de otro, ni a otra cubeta, ni fuera de una carpeta (${ajena}, ${otraCubeta}, ${raiz})`);
+});
+await como(U2, async () => {
+  const visibles = (await q("select count(*)::int n from storage.objects"))[0].n;
+  const borrados = (await db.query("delete from storage.objects where name = $1", [`${U1}/1.png`])).affectedRows;
+  ok(visibles === 0 && borrados === 0, "otro usuario no ve ni borra la foto ajena");
+});
+await db.exec("set role anon");
+try {
+  ok((await q("select count(*)::int n from storage.objects"))[0].n === 0, "sin sesión no se ve ninguna foto");
+} finally {
+  await db.exec("reset role");
+}
+await como(U1, async () => {
+  const visibles = (await q("select name from storage.objects")).map((f) => f.name);
+  const borrados = (await db.query("delete from storage.objects where name = $1", [`${U1}/1.png`])).affectedRows;
+  ok(visibles.length === 1 && visibles[0] === `${U1}/1.png` && borrados === 1, "el dueño ve y borra su foto");
+});
+
+// eliminar_cuenta(): solo con la contraseña escrita hace menos de 5 minutos, borra la cuenta de la sesión con
+// todos sus datos y nada de otras cuentas.
+const U3 = "33333333-3333-3333-3333-333333333333";
+await db.query(`insert into auth.users (id, raw_user_meta_data) values ($1, '{"nombres":"Para borrar"}')`, [U3]);
+await como(U3, async () => {
+  const cat = (await q("select id from categorias where tipo = 'gasto' limit 1"))[0].id;
+  await q("insert into movimientos (tipo, monto, fecha, categoria_id, moneda_codigo) values ('gasto', 30, '2026-11-20', $1, 'PEN')", [cat]);
+  await q("insert into tarjetas (alias, entidad_bancaria, dia_corte, dia_pago) values ('Borrable', 'BCP', 10, 5)");
+});
+const TABLAS_DEL_DUENO = ["categorias", "metodos_pago", "tarjetas", "movimientos", "gastos_fijos", "compras_cuotas", "cuotas", "prepagos"];
+const filasDe = async (uid) => {
+  const n = { usuario: (await q("select count(*)::int n from auth.users where id = $1", [uid]))[0].n, perfil: (await q("select count(*)::int n from perfiles where id = $1", [uid]))[0].n };
+  for (const t of TABLAS_DEL_DUENO) n[t] = (await q(`select count(*)::int n from ${t} where owner_id = $1`, [uid]))[0].n;
+  return n;
+};
+async function comoConIngreso(uid, segundosDesdeLaContrasena, fn) {
+  const claims = { sub: uid, ...(segundosDesdeLaContrasena === null ? {} : { amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) - segundosDesdeLaContrasena }] }) };
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify(claims)]);
+  try { return await como(uid, fn); } finally { await db.query("select set_config('request.jwt.claims', '', false)"); }
+}
+const antesU3 = await filasDe(U3);
+const otrasAntes = JSON.stringify([await filasDe(U1), await filasDe(U2)]);
+const anonBorra = await falla(async () => { await db.exec("set role anon"); try { await q("select eliminar_cuenta()"); } finally { await db.exec("reset role"); } });
+const sinAmr = await falla(() => comoConIngreso(U3, null, () => q("select eliminar_cuenta()")));
+const vieja = await falla(() => comoConIngreso(U3, 600, () => q("select eliminar_cuenta()")));
+const otroMetodo = await falla(async () => {
+  await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: U3, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] })]);
+  try { return await como(U3, () => q("select eliminar_cuenta()")); } finally { await db.query("select set_config('request.jwt.claims', '', false)"); }
+});
+ok(anonBorra === "42501" && sinAmr === "42501" && vieja === "42501" && otroMetodo === "42501" && (await filasDe(U3)).usuario === 1,
+  `sin sesión, sin contraseña reciente (hace 10 min) o con otro método de ingreso no se elimina la cuenta (${anonBorra}, ${sinAmr}, ${vieja}, ${otroMetodo})`);
+const reciente = await falla(() => comoConIngreso(U3, 30, () => q("select eliminar_cuenta()")));
+const despuesU3 = await filasDe(U3);
+ok(reciente === null && antesU3.movimientos === 1 && antesU3.tarjetas === 1 && antesU3.categorias > 0 && Object.values(despuesU3).every((n) => n === 0),
+  `con la contraseña escrita hace 30 s se elimina la cuenta con su perfil y todos sus datos (antes ${JSON.stringify(antesU3)})`);
+ok(JSON.stringify([await filasDe(U1), await filasDe(U2)]) === otrasAntes, "eliminar una cuenta no toca los datos de las demás");
 
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

@@ -11,6 +11,9 @@ export interface Perfil {
   apellidos: string;
   moneda_codigo: string;
   rol: "principal" | "miembro";
+  creado_en: string;
+  /** Ruta de la foto en Storage (`<id>/<milisegundos>.jpg|png|webp`); la pone el servidor al subirla. */
+  foto_ruta?: string | null;
 }
 
 export interface Moneda {
