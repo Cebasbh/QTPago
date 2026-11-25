@@ -18,7 +18,7 @@ export function FormPerfil({ perfil, monedas }: { perfil: Perfil; monedas: Moned
   // casos para que el <select> también lo muestre: React no reinicia un select no controlado a un defaultValue nuevo.
   const valores = estado?.valores ?? { nombres: perfil.nombres, apellidos: perfil.apellidos, moneda_codigo: perfil.moneda_codigo };
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {estado && (
         <div ref={aviso} tabIndex={-1} className="outline-none">
           {estado.error && <Alerta>{estado.error}</Alerta>}
@@ -28,18 +28,20 @@ export function FormPerfil({ perfil, monedas }: { perfil: Perfil; monedas: Moned
         </div>
       )}
       <form key={JSON.stringify(valores)} action={accion} className="space-y-4">
-        <Campo etiqueta="Nombres" htmlFor="nombres">
-          <input id="nombres" name="nombres" autoComplete="given-name" defaultValue={valores.nombres} required maxLength={60} className="campo" />
-        </Campo>
-        <Campo etiqueta="Apellidos" htmlFor="apellidos">
-          <input id="apellidos" name="apellidos" autoComplete="family-name" defaultValue={valores.apellidos} maxLength={60} className="campo" />
-        </Campo>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Campo etiqueta="Nombres" htmlFor="nombres">
+            <input id="nombres" name="nombres" autoComplete="given-name" autoCapitalize="words" defaultValue={valores.nombres} required maxLength={60} className="campo" />
+          </Campo>
+          <Campo etiqueta="Apellidos" htmlFor="apellidos">
+            <input id="apellidos" name="apellidos" autoComplete="family-name" autoCapitalize="words" defaultValue={valores.apellidos} maxLength={60} className="campo" />
+          </Campo>
+        </div>
         <Campo
           etiqueta="Moneda de referencia"
           htmlFor="moneda_codigo"
           ayuda="Todos tus montos se muestran en esta moneda. Cambiarla no convierte los montos."
         >
-          <select id="moneda_codigo" name="moneda_codigo" defaultValue={valores.moneda_codigo} className="campo">
+          <select id="moneda_codigo" name="moneda_codigo" defaultValue={valores.moneda_codigo} className="campo lista-desplegable">
             {monedas.map((m) => (
               <option key={m.codigo} value={m.codigo}>
                 {m.simbolo} · {m.nombre}
@@ -47,8 +49,10 @@ export function FormPerfil({ perfil, monedas }: { perfil: Perfil; monedas: Moned
             ))}
           </select>
         </Campo>
-        {/* Área táctil de 44 px (PA-6 de la HU02, igual que en la HU01). */}
-        <BotonEnviar className="w-full min-h-11">Guardar cambios</BotonEnviar>
+        {/* Área táctil de 44 px, igual que en el acceso. */}
+        <div className="flex justify-end pt-1">
+          <BotonEnviar className="w-full min-h-11 sm:w-auto">Guardar cambios</BotonEnviar>
+        </div>
       </form>
     </div>
   );
