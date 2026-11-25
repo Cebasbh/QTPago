@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import { BotonEnviar } from "@/components/cliente";
-import { Alerta, Campo } from "@/components/ui";
+import { Alerta, Campo, claseBoton } from "@/components/ui";
 import type { EstadoAccion } from "@/lib/tipos";
 import { iniciarSesion, registrarse } from "./acciones";
 import { CampoClave, ClavesRegistro } from "./campos-clave";
@@ -24,7 +24,7 @@ export function FormLogin() {
   const [estado, accion] = useActionState(iniciarSesion, undefined);
   const aviso = useFocoEnAviso(estado);
   return (
-    <form key={JSON.stringify(estado?.valores ?? null)} action={accion} className="space-y-4">
+    <form key={JSON.stringify(estado?.valores ?? null)} action={accion} className="space-y-5">
       {estado?.error && (
         <div ref={aviso} tabIndex={-1} className="outline-none">
           <Alerta>{estado.error}</Alerta>
@@ -35,9 +35,9 @@ export function FormLogin() {
       </Campo>
       <CampoClave id="clave" etiqueta="Contraseña" autoComplete="current-password" />
       <BotonEnviar className={BOTON_TACTIL} pendiente="Ingresando…">Iniciar sesión</BotonEnviar>
-      <p className="text-center text-sm text-tenue">
+      <p className="border-t border-borde pt-5 text-center text-sm text-tenue">
         ¿No tienes cuenta?{" "}
-        <Link href="/registro" className="font-semibold text-marca-700 hover:underline">
+        <Link href="/registro" className="rounded font-semibold text-marca-600 hover:underline">
           Regístrate
         </Link>
       </p>
@@ -50,16 +50,16 @@ export function FormRegistro() {
   const aviso = useFocoEnAviso(estado);
   if (estado?.ok) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5">
         <Alerta tipo="ok">{estado.ok}</Alerta>
-        <Link href="/login" className="block text-center text-sm font-semibold text-marca-700 hover:underline">
+        <Link href="/login" className={claseBoton("primario", BOTON_TACTIL)}>
           Ir a iniciar sesión
         </Link>
       </div>
     );
   }
   return (
-    <form key={JSON.stringify(estado?.valores ?? null)} action={accion} className="space-y-4">
+    <form key={JSON.stringify(estado?.valores ?? null)} action={accion} className="space-y-5">
       {estado?.error && (
         <div ref={aviso} tabIndex={-1} className="outline-none">
           <Alerta>{estado.error}</Alerta>
@@ -67,10 +67,10 @@ export function FormRegistro() {
       )}
       <div className="grid grid-cols-2 gap-3">
         <Campo etiqueta="Nombres" htmlFor="nombres">
-          <input id="nombres" name="nombres" autoComplete="given-name" required maxLength={60} defaultValue={estado?.valores?.nombres} className="campo" />
+          <input id="nombres" name="nombres" autoComplete="given-name" autoCapitalize="words" required maxLength={60} defaultValue={estado?.valores?.nombres} className="campo" />
         </Campo>
         <Campo etiqueta="Apellidos" htmlFor="apellidos">
-          <input id="apellidos" name="apellidos" autoComplete="family-name" maxLength={60} defaultValue={estado?.valores?.apellidos} className="campo" />
+          <input id="apellidos" name="apellidos" autoComplete="family-name" autoCapitalize="words" maxLength={60} defaultValue={estado?.valores?.apellidos} className="campo" />
         </Campo>
       </div>
       <Campo etiqueta="Correo" htmlFor="correo">
@@ -78,9 +78,9 @@ export function FormRegistro() {
       </Campo>
       <ClavesRegistro />
       <BotonEnviar className={BOTON_TACTIL} pendiente="Creando cuenta…">Crear cuenta</BotonEnviar>
-      <p className="text-center text-sm text-tenue">
+      <p className="border-t border-borde pt-5 text-center text-sm text-tenue">
         ¿Ya tienes cuenta?{" "}
-        <Link href="/login" className="font-semibold text-marca-700 hover:underline">
+        <Link href="/login" className="rounded font-semibold text-marca-600 hover:underline">
           Inicia sesión
         </Link>
       </p>
