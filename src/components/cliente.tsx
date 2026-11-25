@@ -30,12 +30,20 @@ export function BotonEnviar({
       name={name}
       value={value}
       disabled={pending}
+      aria-busy={pending || undefined}
       onClick={(e) => {
         if (confirmar && !window.confirm(confirmar)) e.preventDefault();
       }}
       className={claseBoton(variante, className)}
     >
-      {pending ? pendiente : children}
+      {pending ? (
+        <>
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+          {pendiente}
+        </>
+      ) : (
+        children
+      )}
     </button>
   );
 }
@@ -63,15 +71,15 @@ export function NavPestanas() {
   const activo = (p: (typeof PESTANAS)[number]) =>
     p.href === "/" ? ruta === "/" || p.tambien.some((t) => ruta.startsWith(t)) : ruta.startsWith(p.href);
   return (
-    <nav aria-label="Navegación principal" className="flex px-4">
+    <nav aria-label="Navegación principal" className="flex px-2">
       {PESTANAS.map((p) => (
         <Link
           key={p.href}
           href={p.href}
           aria-current={activo(p) ? "page" : undefined}
           className={cx(
-            "flex-1 border-b-2 py-2.5 text-center text-sm font-semibold transition-colors",
-            activo(p) ? "border-marca-700 text-marca-700" : "border-transparent text-tenue hover:text-texto-2",
+            "flex min-h-11 flex-1 items-center justify-center border-b-2 text-sm font-medium transition-colors",
+            activo(p) ? "border-marca-600 text-texto" : "border-transparent text-tenue hover:text-texto-2",
           )}
         >
           <EtiquetaPestana texto={p.etiqueta} />
@@ -122,7 +130,7 @@ export function NavLateral() {
                   href={it.href}
                   aria-current={activo(it.href) ? "page" : undefined}
                   className={cx(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                    "flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
                     activo(it.href) ? "bg-superficie-3 text-texto" : "text-tenue hover:bg-superficie-2 hover:text-texto",
                   )}
                 >

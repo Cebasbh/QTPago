@@ -10,8 +10,14 @@ export const metadata: Metadata = {
   title: { default: "QTPago", template: "%s · QTPago" },
   description: "Controla tus gastos, tarjetas en cuotas y pagos del mes.",
   applicationName: "QTPago",
-  appleWebApp: { capable: true, title: "QTPago", statusBarStyle: "default" },
-  icons: { icon: "/icons/icon.svg", apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "QTPago", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [
+      { url: "/icons/icon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-64.png", sizes: "64x64", type: "image/png" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {
