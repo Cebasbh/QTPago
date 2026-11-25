@@ -14,6 +14,8 @@ interface PropsCampoClave {
   minLength?: number;
   /** id del texto que describe el campo (aria-describedby). */
   descripcion?: string;
+  /** Texto de ayuda debajo del campo. */
+  ayuda?: React.ReactNode;
   invalido?: boolean;
   alCambiar?: (valor: string) => void;
 }
@@ -23,7 +25,7 @@ interface PropsCampoClave {
  * NIST SP 800-63B-4 §3.1.1.2: ofrecer verla mientras se escribe y hasta que se envía.
  * Sin maxLength: el navegador recortaría en silencio lo pegado. El servidor informa el máximo.
  */
-export function CampoClave({ id, etiqueta, autoComplete, minLength, descripcion, invalido, alCambiar }: PropsCampoClave) {
+export function CampoClave({ id, etiqueta, autoComplete, minLength, descripcion, ayuda, invalido, alCambiar }: PropsCampoClave) {
   const [visible, setVisible] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
 
@@ -38,7 +40,7 @@ export function CampoClave({ id, etiqueta, autoComplete, minLength, descripcion,
   }, []);
 
   return (
-    <Campo etiqueta={etiqueta} htmlFor={id}>
+    <Campo etiqueta={etiqueta} htmlFor={id} ayuda={ayuda}>
       <div className="relative">
         {/* Visible pasa a type="text": sin corrector (Chrome y Edge envían el texto a sus servidores),
             sin mayúscula automática ni autocorrección del teclado del celular. */}
@@ -66,7 +68,7 @@ export function CampoClave({ id, etiqueta, autoComplete, minLength, descripcion,
           title={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => setVisible((v) => !v)}
-          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-xl text-tenue hover:text-texto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marca-700"
+          className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-xl text-tenue transition-colors hover:text-texto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-marca-700"
         >
           {visible ? <EyeOff aria-hidden="true" className="size-5" /> : <Eye aria-hidden="true" className="size-5" />}
         </button>

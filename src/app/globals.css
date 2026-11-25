@@ -36,19 +36,198 @@ body {
   background: var(--color-fondo);
   color: var(--color-texto);
   -webkit-tap-highlight-color: transparent;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--color-marca-700) 35%, transparent);
+}
+
+/* Foco visible con el color de la marca en enlaces, botones y resúmenes desplegables (teclado). */
+@layer base {
+  :where(a, button, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-marca-600);
+    outline-offset: 2px;
+  }
+}
+
+/* Quien pidió menos movimiento en su sistema no ve transiciones ni animaciones. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Campos de formulario */
+/* Campos de formulario: 48 px de alto y 16 px de letra (el celular no hace zoom al escribir). */
 .campo {
-  @apply block w-full rounded-xl border border-borde-2 bg-superficie-2 px-3 py-2.5 text-base text-texto
-    placeholder:text-apagado focus:border-marca-700 focus:ring-2 focus:ring-marca-700/25 focus:outline-none
-    disabled:bg-superficie disabled:text-apagado;
+  @apply block min-h-12 w-full rounded-xl border border-borde-2 bg-superficie-2 px-3.5 py-2.5 text-base text-texto
+    transition-[border-color,box-shadow] duration-150 placeholder:text-apagado hover:border-zinc-600
+    focus:border-marca-700 focus:ring-4 focus:ring-marca-700/20 focus:outline-none
+    disabled:bg-superficie disabled:text-apagado aria-[invalid=true]:border-red-500/60;
+}
+
+select.campo {
+  @apply cursor-pointer;
 }
 
 select.campo option {
   background: var(--color-superficie-2);
+}
+
+/*
+ * Listas desplegables de Mi cuenta y de Métodos de pago (clase lista-desplegable): lista oscura con bordes
+ * redondeados, opciones de 44 px y la elegida marcada con un check verde. En los navegadores que no permiten
+ * diseñarla (Firefox) se ve la lista del sistema en modo oscuro, con el texto claro.
+ */
+select.lista-desplegable option {
+  color: var(--color-texto);
+}
+
+@supports (appearance: base-select) {
+  select.lista-desplegable,
+  select.lista-desplegable::picker(select) {
+    appearance: base-select;
+  }
+
+  select.lista-desplegable {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  /* La flecha es la misma de las secciones plegables y gira al abrir la lista. */
+  select.lista-desplegable::picker-icon {
+    content: "";
+    flex-shrink: 0;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-inline-start: auto;
+    background-color: var(--color-tenue);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+    transition:
+      rotate 0.2s ease,
+      background-color 0.15s ease;
+  }
+
+  select.lista-desplegable:open {
+    border-color: var(--color-marca-700);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-marca-700) 20%, transparent);
+  }
+
+  select.lista-desplegable:open::picker-icon {
+    rotate: 180deg;
+    background-color: var(--color-texto-2);
+  }
+
+  select.lista-desplegable::picker(select) {
+    margin-block: 0.375rem;
+    padding: 0.375rem;
+    max-block-size: 20rem;
+    border: 1px solid var(--color-borde-2);
+    border-radius: 0.875rem;
+    background: var(--color-superficie-2);
+    color: var(--color-texto);
+    box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.75);
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity 0.15s ease,
+      translate 0.15s ease;
+  }
+
+  @starting-style {
+    select.lista-desplegable:open::picker(select) {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+  }
+
+  select.lista-desplegable option {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-block-size: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.625rem;
+    background: transparent;
+    color: var(--color-texto-2);
+    cursor: pointer;
+    transition:
+      background-color 0.12s ease,
+      color 0.12s ease;
+  }
+
+  select.lista-desplegable option:hover,
+  select.lista-desplegable option:focus-visible {
+    background: var(--color-superficie-3);
+    color: var(--color-texto);
+    outline: none;
+  }
+
+  /* Con el puntero sobre una opción, solo esa se resalta (no también la que tiene el foco). */
+  select.lista-desplegable:has(option:hover) option:focus-visible:not(:hover) {
+    background: transparent;
+  }
+
+  select.lista-desplegable option:checked {
+    color: var(--color-texto);
+    font-weight: 600;
+  }
+
+  /* La opción elegida lleva el check al final, en verde. */
+  select.lista-desplegable option::checkmark {
+    order: 1;
+    flex-shrink: 0;
+    content: "";
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin-inline-start: auto;
+    background-color: var(--color-marca-600);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  /* Tipo de método: cada opción con el ícono que la lista de métodos muestra para ese tipo (metodos/page.tsx). */
+  select.tipos-metodo option::before {
+    content: "";
+    flex-shrink: 0;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    background-color: var(--color-tenue);
+    mask: var(--icono-tipo) center / contain no-repeat;
+  }
+
+  select.tipos-metodo option:checked::before {
+    background-color: var(--color-marca-600);
+  }
+
+  select.tipos-metodo option[value="efectivo"] {
+    --icono-tipo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='12' x='2' y='6' rx='2'/%3E%3Ccircle cx='12' cy='12' r='2'/%3E%3Cpath d='M6 12h.01M18 12h.01'/%3E%3C/svg%3E");
+  }
+
+  select.tipos-metodo option[value="debito"] {
+    --icono-tipo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='14' x='2' y='5' rx='2'/%3E%3Cline x1='2' x2='22' y1='10' y2='10'/%3E%3Cpath d='M6 14h2'/%3E%3C/svg%3E");
+  }
+
+  select.tipos-metodo option[value="billetera"] {
+    --icono-tipo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='14' height='20' x='5' y='2' rx='2' ry='2'/%3E%3Cpath d='M12 18h.01'/%3E%3C/svg%3E");
+  }
+
+  select.tipos-metodo option[value="transferencia"] {
+    --icono-tipo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3 4 7l4 4'/%3E%3Cpath d='M4 7h16'/%3E%3Cpath d='m16 21 4-4-4-4'/%3E%3Cpath d='M20 17H4'/%3E%3C/svg%3E");
+  }
+}
+
+/* Desplegables hechos con <details>: sin el triángulo del navegador. */
+summary::-webkit-details-marker {
+  display: none;
 }

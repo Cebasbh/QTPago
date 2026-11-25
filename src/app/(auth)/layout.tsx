@@ -1,14 +1,16 @@
+import { LogoApilado } from "@/components/marca";
+
+/**
+ * Pantallas de acceso: una sola columna centrada sobre el fondo de la app, igual en el celular y en la computadora.
+ * Arriba el logo; debajo, el título y el formulario de cada pantalla, todo sobre el mismo eje.
+ */
 export default function LayoutAuth({ children }: { children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-4 py-10">
-      <div className="mb-8 text-center">
-        <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-2xl bg-marca-700 text-xl font-black text-zinc-950 shadow-lg shadow-marca-700/30">
-          QT
-        </div>
-        <h1 className="text-2xl font-bold tracking-tight">QTPago</h1>
-        <p className="text-sm text-tenue">Tus gastos, tarjetas y pagos del mes en un solo lugar.</p>
+    <main className="flex min-h-dvh flex-col px-6 pt-[max(env(safe-area-inset-top),2.5rem)] pb-[max(env(safe-area-inset-bottom),2.5rem)] sm:px-8">
+      <div className="mx-auto my-auto w-full max-w-sm">
+        <LogoApilado className="mx-auto w-28 sm:w-32" />
+        <div className="mt-8">{children}</div>
       </div>
-      <div className="rounded-2xl border border-borde bg-superficie p-5 shadow-none">{children}</div>
     </main>
   );
 }

@@ -1,7 +1,7 @@
 // Service worker mínimo de QTPago.
 // La app requiere conexión (Visión: "Conectividad a Internet"), así que no se cachean
 // datos financieros: solo recursos estáticos y una página de "sin conexión".
-const CACHE = "qtpago-v1";
+const CACHE = "qtpago-v2";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {
