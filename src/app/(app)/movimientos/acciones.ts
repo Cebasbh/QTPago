@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hoyLima, periodoDe, primeraFechaPago } from "@/lib/fechas";
-import { generarCronograma } from "@/lib/finanzas";
+import { ErrorCronograma, generarCronograma } from "@/lib/finanzas";
 import { obtenerMonedaCuenta } from "@/lib/datos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { EstadoAccion, MetodoPago, Tarjeta } from "@/lib/tipos";
@@ -88,6 +88,7 @@ export async function crearMovimiento(_: EstadoAccion, fd: FormData): Promise<Es
       if (error) throw error;
     }
   } catch (e) {
+    if (e instanceof ErrorCronograma) return { error: e.message };
     return { error: mensajeError(e) };
   }
   refrescar();

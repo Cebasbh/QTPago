@@ -77,6 +77,27 @@ describe("generarCronograma", () => {
     expect(filas.every((f) => f.interes === 0)).toBe(true);
   });
 
+  it("reparte diez soles en sesenta cuotas positivas sin exceder el capital", () => {
+    const filas = generarCronograma({ capital: 10, teaPct: 0, numeroCuotas: 60, fechaPrimera: "2026-12-05" });
+    expect(filas).toHaveLength(60);
+    expect(new Set(filas.map((f) => f.monto))).toEqual(new Set([0.16, 0.17]));
+    expect(sumar(filas.map((f) => f.capital))).toBe(10);
+    expect(filas.at(-1)?.saldo_final).toBe(0);
+  });
+
+  it("reserva capital para todo el plazo al redondear una compra pequeña con interés", () => {
+    const filas = generarCronograma({ capital: 0.6, teaPct: 999, numeroCuotas: 60, fechaPrimera: "2026-12-05" });
+    expect(filas).toHaveLength(60);
+    expect(filas.every((f) => f.capital === 0.01)).toBe(true);
+    expect(sumar(filas.map((f) => f.capital))).toBe(0.6);
+    expect(filas.at(-1)?.saldo_final).toBe(0);
+  });
+
+  it("rechaza plazos en los que el capital no alcanza para un céntimo por cuota", () => {
+    expect(() => generarCronograma({ capital: 0.1, teaPct: 0, numeroCuotas: 24, fechaPrimera: "2026-12-05" }))
+      .toThrow("El monto es demasiado bajo para ese número de cuotas.");
+  });
+
   it("vencimientos mensuales manteniendo el día de pago (fin de mes recortado)", () => {
     const filas = generarCronograma({ capital: 400, teaPct: 0, numeroCuotas: 4, fechaPrimera: "2026-12-31", diaPago: 31 });
     expect(filas.map((f) => f.fecha_vencimiento)).toEqual(["2026-12-31", "2027-01-31", "2027-02-28", "2027-03-31"]);
