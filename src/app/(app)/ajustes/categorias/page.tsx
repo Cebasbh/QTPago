@@ -16,7 +16,7 @@ function Lista({ categorias, uso }: { categorias: Categoria[]; uso: Map<string, 
     <ul className="-mx-2 divide-y divide-borde">
       {categorias.map((c) => (
         <li key={c.id}>
-          <details className="group">
+          <details className="plegable group">
             <summary className="my-1 flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl px-2 transition-colors hover:bg-superficie-2/60">
               <span className="size-3 shrink-0 rounded-full ring-2 ring-white/5" style={{ backgroundColor: c.color }} aria-hidden />
               <span className={cx("min-w-0 flex-1 truncate", c.activo ? "text-texto" : "text-apagado")}>{c.nombre}</span>
@@ -53,7 +53,7 @@ export default async function PaginaCategorias() {
         volver="/ajustes"
         subtitulo="Las desactivadas no aparecen al registrar, pero se conservan en tu historial."
       />
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2 xl:gap-6">
+      <div className="entrada grid grid-cols-1 items-start gap-4 xl:grid-cols-2 xl:gap-6">
         {(["gasto", "ingreso"] as const).map((tipo) => {
           const lista = categorias.filter((c) => c.tipo === tipo);
           return (

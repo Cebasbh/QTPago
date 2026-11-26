@@ -53,7 +53,8 @@ export default async function LayoutApp({ children }: { children: React.ReactNod
         <NavPestanas />
       </header>
 
-      <main className="px-4 pt-6 pb-16 lg:ml-60 lg:px-10 lg:pt-10">
+      {/* Con la app instalada, la pantalla llega hasta el borde de abajo: el margen inferior suma la zona de gestos del celular. */}
+      <main className="px-4 pt-6 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:ml-60 lg:px-10 lg:pt-10">
         <div className="mx-auto w-full max-w-6xl">{children}</div>
       </main>
     </div>

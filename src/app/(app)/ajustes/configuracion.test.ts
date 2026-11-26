@@ -345,6 +345,20 @@ describe("Eliminar o desactivar según el uso", () => {
     expect(fila(metodos, "Tarjeta Visa")).toContain("Desde su tarjeta");
     expect(fila(metodos, "Tarjeta Visa")).not.toContain("Sí, eliminar");
   });
+
+  it("cada fila y cada confirmación de eliminar es un desplegable que se desliza, y las listas entran al llegar", async () => {
+    h.listas.categorias = [{ id: "c2", nombre: "Viajes", tipo: "gasto", color: "#f97316", activo: true }];
+    h.bd.lecturas.categorias = [{ id: "c2", movimientos: [{ count: 0 }], gastos_fijos: [] }];
+    h.listas.metodos = [{ id: "m2", nombre: "Plin", tipo: "billetera", tarjeta_id: null, activo: true }];
+    h.bd.lecturas.metodos_pago = [{ id: "m2", movimientos: [{ count: 0 }], gastos_fijos: [] }];
+    for (const html of [renderToStaticMarkup(await PaginaCategorias()), renderToStaticMarkup(await PaginaMetodos())]) {
+      const desplegables = html.match(/<details\b[^>]*>/g) ?? [];
+      // La fila y, dentro de ella, la confirmación de «Eliminar».
+      expect(desplegables).toHaveLength(2);
+      for (const d of desplegables) expect(d).toMatch(/class="plegable /);
+      expect(html).toMatch(/<div class="entrada grid /);
+    }
+  });
 });
 
 describe("Sesión vencida", () => {

@@ -162,7 +162,7 @@ export function FormCategoria({ categoria, tipo }: { categoria?: Categoria; tipo
                 className="grid size-7 place-items-center rounded-full ring-offset-2 ring-offset-superficie transition-shadow group-aria-pressed:ring-2 group-aria-pressed:ring-texto"
                 style={{ backgroundColor: c.valor }}
               >
-                {color === c.valor && <Check className="size-4 text-white" strokeWidth={3} aria-hidden />}
+                {color === c.valor && <Check className="brota size-4 text-white" strokeWidth={3} aria-hidden />}
               </span>
             </button>
           ))}

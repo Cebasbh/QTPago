@@ -67,7 +67,7 @@ export function SeccionDesplegable({
   children: React.ReactNode;
 }) {
   return (
-    <details open={abierta} className={cx("group/seccion rounded-2xl border bg-superficie", peligro ? "border-red-500/25" : "border-borde")}>
+    <details open={abierta} className={cx("plegable group/seccion rounded-2xl border bg-superficie", peligro ? "border-red-500/25" : "border-borde")}>
       <summary
         className={cx(
           "flex min-h-18 cursor-pointer list-none items-center gap-3.5 rounded-2xl px-4 py-4 transition-colors select-none group-open/seccion:rounded-b-none sm:px-6",
@@ -211,10 +211,11 @@ const ALERTAS = {
   info: { clase: "border-sky-500/30 bg-sky-500/10 text-sky-200", Icono: Info, color: "text-sky-400" },
 };
 
+/** La clase «alerta» no da estilo: es el nombre con el que las pantallas animadas (globals.css) hacen entrar el aviso. */
 export function Alerta({ tipo = "error", children }: { tipo?: "error" | "ok" | "info"; children: React.ReactNode }) {
   const { clase, Icono, color } = ALERTAS[tipo];
   return (
-    <p role={tipo === "error" ? "alert" : "status"} className={cx("flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-snug", clase)}>
+    <p role={tipo === "error" ? "alert" : "status"} className={cx("alerta flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-snug", clase)}>
       <Icono className={cx("mt-px size-4 shrink-0", color)} aria-hidden />
       <span className="min-w-0">{children}</span>
     </p>

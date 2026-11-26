@@ -15,7 +15,7 @@ export function FormEliminar({ que, id, nombre }: { que: keyof typeof ACCIONES; 
     <form action={accion} className="space-y-2">
       {estado?.error && <Alerta>{estado.error}</Alerta>}
       <input type="hidden" name="id" value={id} />
-      <details className="group/eliminar">
+      <details className="plegable group/eliminar">
         {/* Abierto, el mismo botón sirve para cancelar. */}
         <summary
           className={claseBoton(

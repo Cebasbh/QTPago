@@ -32,6 +32,16 @@
   color-scheme: dark;
 }
 
+/*
+ * La barra de desplazamiento tiene su sitio reservado. Sin esto, al abrir un desplegable la pantalla crece, aparece
+ * la barra y todo el contenido se corre hacia un lado. El fondo también va en html: así el hueco reservado y las
+ * zonas del sistema en el celular (barra de estado y de gestos) tienen el color de la app.
+ */
+html {
+  scrollbar-gutter: stable;
+  background: var(--color-fondo);
+}
+
 body {
   background: var(--color-fondo);
   color: var(--color-texto);
@@ -129,6 +139,8 @@ select.lista-desplegable option {
   }
 
   select.lista-desplegable::picker(select) {
+    /* Se abre hacia abajo y solo sube si abajo no cabe; por defecto el navegador elige el lado con más espacio. */
+    position-try-order: normal;
     margin-block: 0.375rem;
     padding: 0.375rem;
     max-block-size: 20rem;
@@ -230,4 +242,94 @@ select.lista-desplegable option {
 /* Desplegables hechos con <details>: sin el triángulo del navegador. */
 summary::-webkit-details-marker {
   display: none;
+}
+
+/*
+ * Movimiento de las pantallas de acceso, Mi cuenta y la configuración.
+ * Solo se animan opacity y transform, que el navegador resuelve sin volver a calcular la página; la excepción es el
+ * alto de los desplegables. Todo va dentro de prefers-reduced-motion: no-preference: quien pidió menos movimiento
+ * ve las pantallas completas desde el primer momento. Es solo CSS, así que también funciona sin JavaScript.
+ */
+@keyframes entrar {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+@keyframes brotar {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /*
+   * Al llegar una pantalla, sus bloques suben y aparecen uno tras otro. La cabecera (título y «Volver») no se
+   * anima: queda fija mientras el contenido entra debajo.
+   */
+  .entrada > :not(header) {
+    animation: entrar 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .entrada > :nth-child(2) {
+    animation-delay: 45ms;
+  }
+
+  .entrada > :nth-child(3) {
+    animation-delay: 90ms;
+  }
+
+  .entrada > :nth-child(4) {
+    animation-delay: 135ms;
+  }
+
+  .entrada > :nth-child(n + 5) {
+    animation-delay: 180ms;
+  }
+
+  /* Los avisos de los formularios (error, guardado, información) entran en lugar de aparecer de golpe. */
+  .animada .alerta {
+    animation: entrar 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Confirmaciones pequeñas: el check del color elegido y el del requisito de la contraseña ya cumplido. */
+  .brota {
+    animation: brotar 0.2s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+  }
+
+  /*
+   * Mientras carga la pantalla de la fila que se tocó (su flecha gira, ver FlechaFila), el resto se atenúa.
+   * El retraso evita el parpadeo cuando la pantalla llega enseguida.
+   */
+  .animada:has([data-cargando]) .entrada {
+    opacity: 0.6;
+    transition: opacity 0.2s ease 0.15s;
+  }
+
+  /*
+   * Desplegables (details con la clase plegable): el contenido se abre y se cierra deslizándose. Donde el
+   * navegador no sabe animar hasta el alto automático se abren al instante, como antes.
+   */
+  @supports (interpolate-size: allow-keywords) {
+    .plegable {
+      interpolate-size: allow-keywords;
+    }
+
+    .plegable::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      opacity: 0;
+      transition:
+        block-size 0.3s cubic-bezier(0.3, 0.7, 0.2, 1),
+        opacity 0.2s ease,
+        content-visibility 0.3s allow-discrete;
+    }
+
+    .plegable[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
 }

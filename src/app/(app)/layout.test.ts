@@ -53,3 +53,10 @@ describe("La foto de perfil en la barra lateral y en la cabecera", () => {
     expect(html).toMatch(/<a\b[^>]*href="\/ajustes\/cuenta"[^>]*>[\s\S]*?Ana Quispe[\s\S]*?ana@ejemplo\.com[\s\S]*?<\/a>/);
   });
 });
+
+describe("Zona de gestos del celular", () => {
+  it("con la app instalada, el final del contenido deja libre la zona de gestos de abajo", async () => {
+    const principal = (await pintar()).match(/<main\b[^>]*>/)?.[0] ?? "";
+    expect(principal).toContain("pb-[calc(4rem+env(safe-area-inset-bottom))]");
+  });
+});
