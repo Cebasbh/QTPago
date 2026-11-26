@@ -1,0 +1,20 @@
+// Configuración del Worker de Cloudflare que sirve QTPago (la usan OpenNext y Wrangler).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // La app queda publicada en https://qtpago.<tu-subdominio>.workers.dev
+  "name": "qtpago",
+  // Lo genera `npx opennextjs-cloudflare build` a partir de `next build`.
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-23",
+  // OpenNext ejecuta Next.js con las API de Node.js.
+  "compatibility_flags": ["nodejs_compat"],
+  // Archivos estáticos: public/ y los paquetes de _next/static.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Guarda los registros de la app: panel de Cloudflare › Workers › qtpago › Logs.
+  "observability": {
+    "enabled": true
+  }
+}
