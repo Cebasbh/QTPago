@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, CreditCard, LogOut, Repeat, Tags, Users, Wallet, type LucideIcon } from "lucide-react";
+import { CreditCard, LogOut, Repeat, Tags, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Encabezado } from "@/components/ui";
-import { BotonEnviar } from "@/components/cliente";
+import { BotonEnviar, FlechaFila } from "@/components/cliente";
 import { obtenerPerfil } from "@/lib/datos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import { cerrarSesion } from "../../(auth)/acciones";
@@ -26,7 +26,7 @@ export default async function PaginaAjustes() {
   const [{ email }, perfil] = await Promise.all([requerirUsuario(), obtenerPerfil()]);
   const nombre = `${perfil.nombres} ${perfil.apellidos}`.trim() || email;
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div className="entrada mx-auto w-full max-w-2xl">
       <Encabezado titulo="Ajustes" subtitulo={`${perfil.nombres} ${perfil.apellidos} · ${email}`} />
 
       {/* La cuenta, con la foto de perfil */}
@@ -39,7 +39,7 @@ export default async function PaginaAjustes() {
           <p className="font-semibold text-texto">Mi cuenta</p>
           <p className="text-sm text-tenue">Foto, datos personales, contraseña y eliminar cuenta</p>
         </div>
-        <ChevronRight className="size-5 shrink-0 text-apagado transition-transform group-hover:translate-x-0.5" aria-hidden />
+        <FlechaFila />
       </Link>
 
       <Grupo>Finanzas</Grupo>
@@ -54,7 +54,7 @@ export default async function PaginaAjustes() {
                 <p className="font-medium text-texto">{titulo}</p>
                 <p className="text-sm text-tenue">{detalle}</p>
               </div>
-              <ChevronRight className="size-5 shrink-0 text-apagado transition-transform group-hover:translate-x-0.5" aria-hidden />
+              <FlechaFila />
             </Link>
           </li>
         ))}

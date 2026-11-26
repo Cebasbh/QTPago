@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, Home, ListOrdered, Loader2, PieChart, Repeat, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
+import { ChevronRight, CreditCard, Home, ListOrdered, Loader2, PieChart, Repeat, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { claseBoton, cx, type VarianteBoton } from "./ui";
 
@@ -45,6 +45,19 @@ export function BotonEnviar({
         children
       )}
     </button>
+  );
+}
+
+/**
+ * Flecha al final de una fila que lleva a otra pantalla. Mientras esa pantalla carga gira un indicador en su lugar,
+ * del mismo tamaño para que la fila no se mueva. `data-cargando` le sirve a globals.css para atenuar el resto.
+ */
+export function FlechaFila() {
+  const { pending } = useLinkStatus();
+  return pending ? (
+    <Loader2 data-cargando className="size-5 shrink-0 animate-spin text-marca-600" aria-hidden />
+  ) : (
+    <ChevronRight className="size-5 shrink-0 text-apagado transition-transform group-hover:translate-x-0.5" aria-hidden />
   );
 }
 

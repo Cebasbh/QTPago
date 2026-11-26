@@ -53,7 +53,7 @@ export default async function PaginaMetodos() {
         volver="/ajustes"
         subtitulo="Los desactivados no aparecen al registrar, pero se conservan en tu historial."
       />
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-6">
+      <div className="entrada grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-6">
         <Seccion
           titulo="Tus métodos"
           accion={<span className="pt-0.5 text-sm text-apagado num">{metodos.length === 1 ? "1 método" : `${metodos.length} métodos`}</span>}
@@ -74,7 +74,7 @@ export default async function PaginaMetodos() {
                     </Link>
                   </div>
                 ) : (
-                  <details className="group">
+                  <details className="plegable group">
                     <summary className="my-1 flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl px-2 transition-colors hover:bg-superficie-2/60">
                       <Nombre metodo={m} />
                       <IndicadorEditar />

@@ -15,7 +15,7 @@ export default async function PaginaEditarTarjeta({ params }: { params: Promise<
   return (
     <div className="mx-auto w-full max-w-2xl">
       <Encabezado titulo={`Editar ${tarjeta.alias}`} volver="/ajustes/tarjetas" />
-      <div className="space-y-4">
+      <div className="entrada space-y-4">
         <div className="rounded-2xl border border-borde bg-superficie p-4 sm:p-6">
           <FormTarjeta tarjeta={tarjeta} />
         </div>

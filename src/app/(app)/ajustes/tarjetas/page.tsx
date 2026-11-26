@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
+import { FlechaFila } from "@/components/cliente";
 import { Encabezado, EnlaceBoton, Insignia, cx } from "@/components/ui";
 import { obtenerTarjetas } from "@/lib/datos";
 import { porcentaje } from "@/lib/formato";
@@ -26,7 +27,7 @@ function Silueta({ activa }: { activa: boolean }) {
 export default async function PaginaConfigTarjetas() {
   const tarjetas = await obtenerTarjetas();
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div className="entrada mx-auto w-full max-w-2xl">
       <Encabezado
         titulo="Tarjetas de crédito"
         volver="/ajustes"
@@ -71,7 +72,7 @@ export default async function PaginaConfigTarjetas() {
                     Corte día {t.dia_corte} · Pago día {t.dia_pago} · TEA {porcentaje(t.tea_pct)}
                   </p>
                 </div>
-                <ChevronRight className="size-5 shrink-0 text-apagado transition-transform group-hover:translate-x-0.5" aria-hidden />
+                <FlechaFila />
               </Link>
             </li>
           ))}

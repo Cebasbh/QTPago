@@ -32,4 +32,12 @@ describe("Ajustes", () => {
     expect(fila).toContain('src="/ajustes/cuenta/foto?v=uid-1%2F100.png"');
     expect(fila).toContain("Mi cuenta");
   });
+
+  it("los bloques entran al llegar y cada fila que lleva a otra pantalla termina en su flecha", async () => {
+    const html = renderToStaticMarkup(await PaginaAjustes());
+    expect(html).toMatch(/<div class="entrada mx-auto /);
+    const filas = html.match(/<a\b[^>]*href="\/(?:ajustes\/|gastos-fijos)[^"]*"[^>]*>[\s\S]*?<\/a>/g) ?? [];
+    expect(filas).toHaveLength(5);
+    for (const fila of filas) expect(fila).toMatch(/lucide-chevron-right[^"]*"[^>]*><path[^>]*><\/path><\/svg><\/a>$/);
+  });
 });

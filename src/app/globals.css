@@ -300,6 +300,15 @@ summary::-webkit-details-marker {
   }
 
   /*
+   * Mientras carga la pantalla de la fila que se tocó (su flecha gira, ver FlechaFila), el resto se atenúa.
+   * El retraso evita el parpadeo cuando la pantalla llega enseguida.
+   */
+  .animada:has([data-cargando]) .entrada {
+    opacity: 0.6;
+    transition: opacity 0.2s ease 0.15s;
+  }
+
+  /*
    * Desplegables (details con la clase plegable): el contenido se abre y se cierra deslizándose. Donde el
    * navegador no sabe animar hasta el alto automático se abren al instante, como antes.
    */
