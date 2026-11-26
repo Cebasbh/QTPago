@@ -290,8 +290,9 @@ await como(U3, async () => {
   const cat = (await q("select id from categorias where tipo = 'gasto' limit 1"))[0].id;
   await q("insert into movimientos (tipo, monto, fecha, categoria_id, moneda_codigo) values ('gasto', 30, '2026-11-20', $1, 'PEN')", [cat]);
   await q("insert into tarjetas (alias, entidad_bancaria, dia_corte, dia_pago) values ('Borrable', 'BCP', 10, 5)");
+  await q("insert into presupuestos (periodo, categoria_id, limite) values ('2026-11-01', $1, 100)", [cat]);
 });
-const TABLAS_DEL_DUENO = ["categorias", "metodos_pago", "tarjetas", "movimientos", "gastos_fijos", "compras_cuotas", "cuotas", "prepagos"];
+const TABLAS_DEL_DUENO = ["categorias", "metodos_pago", "tarjetas", "movimientos", "gastos_fijos", "compras_cuotas", "cuotas", "prepagos", "presupuestos"];
 const filasDe = async (uid) => {
   const n = { usuario: (await q("select count(*)::int n from auth.users where id = $1", [uid]))[0].n, perfil: (await q("select count(*)::int n from perfiles where id = $1", [uid]))[0].n };
   for (const t of TABLAS_DEL_DUENO) n[t] = (await q(`select count(*)::int n from ${t} where owner_id = $1`, [uid]))[0].n;
@@ -315,9 +316,44 @@ ok(anonBorra === "42501" && sinAmr === "42501" && vieja === "42501" && otroMetod
   `sin sesión, sin contraseña reciente (hace 10 min) o con otro método de ingreso no se elimina la cuenta (${anonBorra}, ${sinAmr}, ${vieja}, ${otroMetodo})`);
 const reciente = await falla(() => comoConIngreso(U3, 30, () => q("select eliminar_cuenta()")));
 const despuesU3 = await filasDe(U3);
-ok(reciente === null && antesU3.movimientos === 1 && antesU3.tarjetas === 1 && antesU3.categorias > 0 && Object.values(despuesU3).every((n) => n === 0),
+ok(reciente === null && antesU3.movimientos === 1 && antesU3.tarjetas === 1 && antesU3.presupuestos === 1 && antesU3.categorias > 0 && Object.values(despuesU3).every((n) => n === 0),
   `con la contraseña escrita hace 30 s se elimina la cuenta con su perfil y todos sus datos (antes ${JSON.stringify(antesU3)})`);
 ok(JSON.stringify([await filasDe(U1), await filasDe(U2)]) === otrasAntes, "eliminar una cuenta no toca los datos de las demás");
+
+// RF16: una cuenta puede ajustar su límite y consultar su gasto del mes.
+const mesPresupuesto = "2026-11-01";
+const U4 = "44444444-4444-4444-4444-444444444444";
+await q("insert into auth.users (id) values ($1)", [U4]);
+const categoriaPresupuesto = await como(U4, async () => {
+  const categoria = (await q("select id from categorias where tipo='gasto' limit 1"))[0].id;
+  const ingreso = (await q("select id from categorias where tipo='ingreso' limit 1"))[0].id;
+  const t = (await q("insert into tarjetas (alias, entidad_bancaria, dia_corte, dia_pago) values ('Visa', 'BCP', 20, 5) returning id"))[0].id;
+  const m = (await q("select id from metodos_pago where tarjeta_id=$1", [t]))[0].id;
+  await q("insert into presupuestos (periodo, categoria_id, limite) values ($1, $2, 1000), ('2026-12-01', $2, 1900)", [mesPresupuesto, categoria]);
+  await q(`select registrar_compra_cuotas($1::jsonb, $2::jsonb, $3::jsonb)`, [
+    JSON.stringify({ monto: 1200, fecha: "2026-11-10", categoria_id: categoria, metodo_pago_id: m, moneda_codigo: "PEN" }),
+    JSON.stringify({ tarjeta_id: t, numero_cuotas: 3, tea_pct: 0, cuota_mensual: 400, cuota_banco: "" }),
+    JSON.stringify(cuotas),
+  ]);
+  await q(`insert into movimientos (tipo, monto, fecha, categoria_id, moneda_codigo) values
+    ('gasto', 100, '2026-11-30', $1, 'PEN'),
+    ('gasto', 50, '2026-12-01', $1, 'PEN'),
+    ('gasto', 100, '2026-11-30', $1, 'USD'),
+    ('ingreso', 200, '2026-11-30', $2, 'PEN')`, [categoria, ingreso]);
+  const avance = (await q("select * from consultar_presupuestos($1)", [mesPresupuesto]))[0];
+  const diciembre = (await q("select * from consultar_presupuestos('2026-12-01')"))[0];
+  ok(Number(avance?.gastado) === 1300 && Number(diciembre?.gastado) === 50, "los presupuestos suman cada compra una vez y filtran por mes, categoría y moneda");
+  await q("update presupuestos set limite=1400 where periodo=$1 and categoria_id=$2", [mesPresupuesto, categoria]);
+  ok(Number((await q("select * from consultar_presupuestos($1)", [mesPresupuesto]))[0]?.limite) === 1400, "se puede editar el límite mensual");
+  ok(await falla(() => q("insert into presupuestos (periodo, categoria_id, limite) values ($1, $2, 1)", [mesPresupuesto, categoria])) === "23505", "la categoría no admite dos presupuestos para el mismo mes");
+  ok(await falla(() => q("insert into presupuestos (periodo, categoria_id, limite) values ($1, $2, 1)", [mesPresupuesto, ingreso])) === "42501", "solo las categorías de gasto admiten un presupuesto");
+  ok(await falla(() => q("update presupuestos set limite='NaN' where periodo=$1", [mesPresupuesto])) === "23514", "el límite debe ser un monto válido");
+  return categoria;
+});
+await como(U2, async () => {
+  ok((await q("select * from consultar_presupuestos($1)", [mesPresupuesto])).length === 0, "otra cuenta no ve presupuestos ajenos");
+  ok((await q("update presupuestos set limite=1 where categoria_id=$1 returning categoria_id", [categoriaPresupuesto])).length === 0, "otra cuenta no puede editar presupuestos ajenos");
+});
 
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

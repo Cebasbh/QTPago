@@ -4,7 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo, cx } from "@/components/ui";
 import { fechaCorta, primeraFechaPago, type FechaISO } from "@/lib/fechas";
-import { diferenciaConBanco, generarCronograma, resumirCronograma } from "@/lib/finanzas";
+import { diferenciaConBanco, ErrorCronograma, generarCronograma, resumirCronograma } from "@/lib/finanzas";
 import { dinero, porcentaje } from "@/lib/formato";
 import type { Categoria, MetodoPago, Moneda, Movimiento, Tarjeta, TipoMovimiento } from "@/lib/tipos";
 import { actualizarMovimiento, crearMovimiento } from "./acciones";
@@ -46,7 +46,7 @@ export function FormMovimiento(p: Props) {
     const capital = Number(montoTxt);
     const n = Number(cuotasTxt);
     const teaN = Number(tea);
-    if (!(capital > 0) || !Number.isInteger(n) || n < 1 || n > 60 || !(teaN >= 0) || !fechaMov) return null;
+    if (!(capital > 0) || !Number.isInteger(n) || n < 1 || n > 60 || !(teaN >= 0 && teaN <= 999) || !fechaMov) return null;
     try {
       const filas = generarCronograma({
         capital,
@@ -55,8 +55,9 @@ export function FormMovimiento(p: Props) {
         fechaPrimera: primeraFechaPago(fechaMov, tarjeta.dia_corte, tarjeta.dia_pago),
         diaPago: tarjeta.dia_pago,
       });
-      return { filas, resumen: resumirCronograma(filas, teaN) };
-    } catch {
+      return { datos: { filas, resumen: resumirCronograma(filas, teaN) } };
+    } catch (e) {
+      if (e instanceof ErrorCronograma) return { error: e.message };
       return null;
     }
   }, [esCredito, tarjeta, montoTxt, cuotasTxt, tea, fechaMov]);
@@ -202,31 +203,43 @@ export function FormMovimiento(p: Props) {
               className="campo"
             />
           </Campo>
-          {simulacion && (
+          {simulacion?.error && <Alerta>{simulacion.error}</Alerta>}
+          {simulacion?.datos && (
             <div className="rounded-xl bg-superficie p-3 text-sm" aria-live="polite">
               <div className="flex items-baseline justify-between">
                 <span className="text-tenue">Cuota mensual</span>
-                <span className="text-lg font-bold num">{dinero(simulacion.resumen.cuota, p.moneda.codigo)}</span>
+                <span className="text-lg font-bold num">{dinero(simulacion.datos.resumen.cuota, p.moneda.codigo)}</span>
               </div>
               <dl className="mt-2 grid grid-cols-2 gap-y-1 text-tenue">
                 <dt>Primera cuota</dt>
-                <dd className="text-right num">{fechaCorta(simulacion.filas[0].fecha_vencimiento)}</dd>
+                <dd className="text-right num">{fechaCorta(simulacion.datos.filas[0].fecha_vencimiento)}</dd>
                 <dt>Interés total</dt>
-                <dd className="text-right num">{dinero(simulacion.resumen.totalInteres, p.moneda.codigo)}</dd>
+                <dd className="text-right num">{dinero(simulacion.datos.resumen.totalInteres, p.moneda.codigo)}</dd>
                 <dt>Total a pagar</dt>
-                <dd className="text-right font-medium text-texto num">{dinero(simulacion.resumen.totalPagar, p.moneda.codigo)}</dd>
+                <dd className="text-right font-medium text-texto num">{dinero(simulacion.datos.resumen.totalPagar, p.moneda.codigo)}</dd>
                 <dt>TEM</dt>
-                <dd className="text-right num">{porcentaje(simulacion.resumen.tem * 100, 4)}</dd>
+                <dd className="text-right num">{porcentaje(simulacion.datos.resumen.tem * 100, 4)}</dd>
               </dl>
+              <details className="mt-3 border-t border-borde pt-2">
+                <summary className="cursor-pointer font-semibold text-marca-600">Ver cronograma de cuotas</summary>
+                <ul className="mt-1 max-h-56 divide-y divide-borde overflow-y-auto">
+                  {simulacion.datos.filas.map((fila) => (
+                    <li key={fila.numero} className="flex justify-between gap-2 py-2">
+                      <span>Cuota {fila.numero} · {fechaCorta(fila.fecha_vencimiento)}</span>
+                      <span className="font-medium num">{dinero(fila.monto, p.moneda.codigo)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
               {cuotaBanco > 0 && (
                 <p
                   className={cx(
                     "mt-2 rounded-lg px-2 py-1 text-xs",
-                    Math.abs(diferenciaConBanco(simulacion.resumen.cuota, cuotaBanco)) < 1 ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400",
+                    Math.abs(diferenciaConBanco(simulacion.datos.resumen.cuota, cuotaBanco)) < 1 ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400",
                   )}
                 >
-                  Diferencia con el banco: {porcentaje(diferenciaConBanco(simulacion.resumen.cuota, cuotaBanco))}
-                  {Math.abs(diferenciaConBanco(simulacion.resumen.cuota, cuotaBanco)) >= 1 &&
+                  Diferencia con el banco: {porcentaje(diferenciaConBanco(simulacion.datos.resumen.cuota, cuotaBanco))}
+                  {Math.abs(diferenciaConBanco(simulacion.datos.resumen.cuota, cuotaBanco)) >= 1 &&
                     " — revisa la TEA; el banco puede incluir seguros o comisiones."}
                 </p>
               )}

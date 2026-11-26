@@ -36,16 +36,22 @@ export async function obtenerPanelPagos(periodo: Periodo, hoy: FechaISO) {
   const { supabase } = await requerirUsuario();
   const { desde, hasta } = rangoPeriodo(periodo);
   const [pend, pag, cuotasPend, cuotasPag, tarjetas, perfil] = await Promise.all([
-    supabase.from("movimientos").select("*").eq("estado", "pendiente").lte("fecha_vencimiento", hasta).order("fecha_vencimiento"),
     supabase
       .from("movimientos")
       .select("*")
+      .eq("tipo", "gasto")
+      .eq("estado", "pendiente")
+      .lte("fecha_vencimiento", hasta)
+      .or(`fecha_vencimiento.gte.${desde},fecha_vencimiento.lt.${hoy}`)
+      .order("fecha_vencimiento"),
+    supabase
+      .from("movimientos")
+      .select("*, compras_cuotas()")
+      .eq("tipo", "gasto")
       .in("estado", ["pagado", "auto"])
-      .not("fecha_vencimiento", "is", null)
-      .gte("fecha_pago", desde)
-      .lte("fecha_pago", hasta)
-      .order("fecha_pago", { ascending: false }),
-    obtenerCuotas({ estado: "pendiente", hasta }),
+      .is("compras_cuotas", null)
+      .or(`and(fecha_pago.gte.${desde},fecha_pago.lte.${hasta}),and(fecha_pago.is.null,fecha.gte.${desde},fecha.lte.${hasta})`),
+    obtenerCuotas({ estado: "pendiente", desde, hasta, incluirVencidasAntesDe: hoy }),
     obtenerCuotas({ estado: "pagada", pagoDesde: desde, pagoHasta: hasta }),
     obtenerTarjetas(),
     obtenerPerfil(),
@@ -64,7 +70,7 @@ export async function obtenerPanelPagos(periodo: Periodo, hoy: FechaISO) {
     monto: m.monto,
     moneda: m.moneda_codigo,
     vencimiento: m.fecha_vencimiento,
-    fechaPago: m.fecha_pago,
+    fechaPago: urgencia === "pagado" ? m.fecha_pago ?? m.fecha : null,
     urgencia,
     automatico: m.estado === "auto",
     esGastoFijo: !!m.gasto_fijo_id,

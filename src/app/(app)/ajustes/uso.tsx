@@ -7,23 +7,31 @@ import { requerirUsuario } from "@/lib/supabase/server";
 export interface Uso {
   movimientos: number;
   gastosFijos: number;
+  presupuestos?: number;
   /** Los gastos fijos activos siguen registrando gastos aunque se desactive la categoría o el método que usan. */
   gastosFijosActivos: string[];
 }
 
-type Fila = { id: string; movimientos: { count: number }[]; gastos_fijos: { descripcion: string; activo: boolean }[] };
+type Fila = {
+  id: string;
+  movimientos: { count: number }[];
+  gastos_fijos: { descripcion: string; activo: boolean }[];
+  presupuestos?: { count: number }[];
+};
 
-/** Cuántos movimientos y gastos fijos usan cada fila de la tabla, por id. RLS solo cuenta los del usuario. */
+/** Cuenta las referencias visibles de cada categoría o método de pago. */
 export async function obtenerUso(tabla: "categorias" | "metodos_pago"): Promise<Map<string, Uso>> {
   const { supabase } = await requerirUsuario();
-  const { data, error } = await supabase.from(tabla).select("id, movimientos(count), gastos_fijos(descripcion, activo)");
+  const campos = "id, movimientos(count), gastos_fijos(descripcion, activo)";
+  const { data, error } = await supabase.from(tabla).select(tabla === "categorias" ? `${campos}, presupuestos(count)` : campos);
   if (error) throw error;
   return new Map(
-    (data as Fila[]).map((f) => [
+    (data as unknown as Fila[]).map((f) => [
       f.id,
       {
         movimientos: f.movimientos?.[0]?.count ?? 0,
         gastosFijos: f.gastos_fijos?.length ?? 0,
+        presupuestos: f.presupuestos?.[0]?.count,
         gastosFijosActivos: (f.gastos_fijos ?? []).filter((g) => g.activo).map((g) => g.descripcion),
       },
     ]),
@@ -31,7 +39,7 @@ export async function obtenerUso(tabla: "categorias" | "metodos_pago"): Promise<
 }
 
 /** Solo se elimina lo que nunca se usó; si no se sabe su uso, no se ofrece. */
-export const sinUso = (uso?: Uso) => !!uso && uso.movimientos === 0 && uso.gastosFijos === 0;
+export const sinUso = (uso?: Uso) => !!uso && uso.movimientos === 0 && uso.gastosFijos === 0 && !uso.presupuestos;
 
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 const enLista = (nombres: string[]) => new Intl.ListFormat("es").format(nombres.map((n) => `«${n}»`));
@@ -42,9 +50,10 @@ export function UsoDe({ uso, genero }: { uso?: Uso; genero: "a" | "o" }) {
   const partes = [
     uso.movimientos > 0 && cuantos(uso.movimientos, "movimiento", "movimientos"),
     uso.gastosFijos > 0 && cuantos(uso.gastosFijos, "gasto fijo", "gastos fijos"),
-  ].filter(Boolean);
+    !!uso.presupuestos && cuantos(uso.presupuestos, "presupuesto", "presupuestos"),
+  ].filter((parte) => parte !== false);
   const texto = partes.length
-    ? `Usad${genero} en ${partes.join(" y ")}. Puedes desactivarl${genero}, pero no eliminarl${genero}.`
+    ? `Usad${genero} en ${new Intl.ListFormat("es").format(partes)}. Puedes desactivarl${genero}, pero no eliminarl${genero}.`
     : `Sin movimientos ni gastos fijos: puedes eliminarl${genero}.`;
   const activos = uso.gastosFijosActivos;
   const aviso =

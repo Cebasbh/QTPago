@@ -1,8 +1,7 @@
 // Motor de cálculo financiero (RF8, RF9, RF10). Funciones puras, cubiertas por tests.
 //
 // Modelo: la TEA informada por el banco se convierte a TEM = (1 + TEA)^(1/12) − 1 y
-// se aplica el método francés (cuota fija). Montos redondeados a céntimos; la última
-// cuota absorbe la diferencia de redondeo para que el capital sume exactamente el total.
+// se aplica el método francés. Se reparte el capital en céntimos para cerrar el saldo sin pérdidas.
 
 import { sumarMeses, type FechaISO } from "./fechas";
 
@@ -13,7 +12,7 @@ const suma = (xs: number[]) => redondear(xs.reduce((a, b) => a + b, 0));
 /** TEA en porcentaje (ej. 45.5) → TEM como fracción (ej. 0.0317). */
 export function teaATem(teaPct: number): number {
   if (!(teaPct >= 0)) throw new Error("La TEA debe ser mayor o igual a 0");
-  return Math.pow(1 + teaPct / 100, 1 / 12) - 1;
+  return Math.expm1(Math.log1p(teaPct / 100) / 12);
 }
 
 /** Cuota fija del método francés (sin redondear). */
@@ -21,7 +20,7 @@ export function cuotaFrancesa(capital: number, tem: number, n: number): number {
   if (!(capital > 0)) throw new Error("El capital debe ser mayor a 0");
   if (!Number.isInteger(n) || n < 1) throw new Error("El número de cuotas debe ser un entero ≥ 1");
   if (tem === 0) return capital / n;
-  return (capital * tem) / (1 - Math.pow(1 + tem, -n));
+  return (capital * tem) / -Math.expm1(-n * Math.log1p(tem));
 }
 
 export interface FilaCuota {
@@ -46,42 +45,58 @@ export interface ParametrosCronograma {
   numeroInicial?: number;
 }
 
+export class ErrorCronograma extends Error {}
+
 /** Genera el cronograma de cuotas por método francés. */
 export function generarCronograma(p: ParametrosCronograma): FilaCuota[] {
   const tem = teaATem(p.teaPct);
   const inicio = p.numeroInicial ?? 1;
-  let saldo = redondear(p.capital);
+  let saldo = Math.round(redondear(p.capital) * 100);
   if (!(saldo > 0)) throw new Error("El capital debe ser mayor a 0");
 
+  const n = p.numeroCuotas ?? 1;
   let cuota: number;
-  let n: number;
+  let limite: number;
   if (p.cuotaFija !== undefined) {
-    cuota = redondear(p.cuotaFija);
-    if (cuota <= redondear(saldo * tem)) {
+    cuota = Math.round(redondear(p.cuotaFija) * 100);
+    if (cuota <= Math.round(saldo * tem)) {
       throw new Error("La cuota no alcanza a cubrir el interés del periodo");
     }
-    n = Number.POSITIVE_INFINITY;
+    limite = 600;
   } else {
-    n = p.numeroCuotas ?? 1;
-    cuota = redondear(cuotaFrancesa(saldo, tem, n));
+    cuota = Math.round(cuotaFrancesa(saldo, tem, n));
+    if (saldo < n) {
+      throw new ErrorCronograma("El monto es demasiado bajo para ese número de cuotas. Reduce el número de cuotas.");
+    }
+    limite = n;
   }
 
+  const capitalBaseSinInteres = Math.floor(saldo / n);
+  const restoSinInteres = saldo % n;
   const filas: FilaCuota[] = [];
-  for (let i = 0; saldo > 0 && i < 600; i++) {
-    const interes = redondear(saldo * tem);
-    const ultima =
-      p.cuotaFija !== undefined ? redondear(saldo + interes) <= cuota : i === n - 1;
-    const capital = ultima ? saldo : redondear(cuota - interes);
-    const saldoFinal = redondear(saldo - capital);
+  for (let i = 0; saldo > 0 && i < limite; i++) {
+    const interes = Math.round(saldo * tem);
+    let capital: number;
+    if (p.cuotaFija !== undefined) {
+      capital = Math.min(saldo, cuota - interes);
+    } else if (tem === 0) {
+      const recibeCentimo = cuota > capitalBaseSinInteres ? i < restoSinInteres : i >= n - restoSinInteres;
+      capital = capitalBaseSinInteres + Number(recibeCentimo);
+    } else if (i === n - 1) {
+      capital = saldo;
+    } else {
+      // Reserva al menos un céntimo de capital para cada vencimiento futuro.
+      capital = Math.max(1, Math.min(cuota - interes, saldo - (n - i - 1)));
+    }
+    saldo -= capital;
     filas.push({
       numero: inicio + i,
       fecha_vencimiento: sumarMeses(p.fechaPrimera, i, p.diaPago),
-      capital,
-      interes,
-      monto: redondear(capital + interes),
-      saldo_final: saldoFinal,
+      capital: capital / 100,
+      interes: interes / 100,
+      monto: (capital + interes) / 100,
+      saldo_final: saldo / 100,
     });
-    saldo = saldoFinal;
   }
   return filas;
 }
