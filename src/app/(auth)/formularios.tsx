@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo, claseBoton } from "@/components/ui";
@@ -18,6 +18,12 @@ function useFocoEnAviso(estado: EstadoAccion) {
     if (estado?.error) aviso.current?.focus();
   }, [estado]);
   return aviso;
+}
+
+/** Texto del enlace a la otra pantalla de acceso; late mientras esa pantalla carga. */
+function TextoEnlace({ children }: { children: React.ReactNode }) {
+  const { pending } = useLinkStatus();
+  return <span className={pending ? "animate-pulse" : undefined}>{children}</span>;
 }
 
 export function FormLogin() {
@@ -38,7 +44,7 @@ export function FormLogin() {
       <p className="border-t border-borde pt-5 text-center text-sm text-tenue">
         ¿No tienes cuenta?{" "}
         <Link href="/registro" className="rounded font-semibold text-marca-600 hover:underline">
-          Regístrate
+          <TextoEnlace>Regístrate</TextoEnlace>
         </Link>
       </p>
     </form>
@@ -81,7 +87,7 @@ export function FormRegistro() {
       <p className="border-t border-borde pt-5 text-center text-sm text-tenue">
         ¿Ya tienes cuenta?{" "}
         <Link href="/login" className="rounded font-semibold text-marca-600 hover:underline">
-          Inicia sesión
+          <TextoEnlace>Inicia sesión</TextoEnlace>
         </Link>
       </p>
     </form>

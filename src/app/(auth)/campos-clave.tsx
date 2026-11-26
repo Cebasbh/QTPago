@@ -80,7 +80,8 @@ export function CampoClave({ id, etiqueta, autoComplete, minLength, descripcion,
 type EstadoRequisito = "cumple" | "pendiente" | "falla";
 
 const iconoRequisito = {
-  cumple: <Check aria-hidden="true" className="size-3.5 shrink-0 text-marca-500" />,
+  // «brota»: el check aparece con un pequeño salto en el momento en que el requisito se cumple.
+  cumple: <Check aria-hidden="true" className="brota size-3.5 shrink-0 text-marca-500" />,
   pendiente: <Circle aria-hidden="true" className="size-3.5 shrink-0" />,
   falla: <X aria-hidden="true" className="size-3.5 shrink-0 text-red-400" />,
 };

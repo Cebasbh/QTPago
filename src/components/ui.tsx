@@ -211,10 +211,11 @@ const ALERTAS = {
   info: { clase: "border-sky-500/30 bg-sky-500/10 text-sky-200", Icono: Info, color: "text-sky-400" },
 };
 
+/** La clase «alerta» no da estilo: es el nombre con el que las pantallas animadas (globals.css) hacen entrar el aviso. */
 export function Alerta({ tipo = "error", children }: { tipo?: "error" | "ok" | "info"; children: React.ReactNode }) {
   const { clase, Icono, color } = ALERTAS[tipo];
   return (
-    <p role={tipo === "error" ? "alert" : "status"} className={cx("flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-snug", clase)}>
+    <p role={tipo === "error" ? "alert" : "status"} className={cx("alerta flex items-start gap-2.5 rounded-xl border px-3.5 py-3 text-sm leading-snug", clase)}>
       <Icono className={cx("mt-px size-4 shrink-0", color)} aria-hidden />
       <span className="min-w-0">{children}</span>
     </p>
