@@ -112,15 +112,15 @@ export async function alternarCategoria(fd: FormData) {
   refrescar();
 }
 
-/** Borra una categoría que nunca se usó. La que tiene movimientos o gastos fijos solo se puede desactivar. */
+/** Borra una categoría sin registros asociados. Si está en uso, solo se puede desactivar. */
 export async function eliminarCategoria(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
   const { supabase } = await requerirUsuario();
   const id = String(fd.get("id") ?? "");
   if (!esUuid(id)) return { error: "Categoría inválida." };
-  // La base de datos rechaza el borrado si algún movimiento o gasto fijo la usa, aunque la pantalla esté desactualizada.
+  // Las claves foráneas impiden el borrado aunque la pantalla esté desactualizada.
   const { data, error } = await supabase.from("categorias").delete().eq("id", id).select("id");
   if (error) {
-    return { error: estaEnUso(error) ? "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarla." : mensajeError(error) };
+    return { error: estaEnUso(error) ? "No se puede eliminar porque tiene movimientos, gastos fijos o presupuestos. Puedes desactivarla." : mensajeError(error) };
   }
   if (!data?.length) return { error: "No se encontró la categoría." };
   refrescar();

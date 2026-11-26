@@ -275,7 +275,7 @@ describe("Eliminar o desactivar según el uso", () => {
     // Clave foránea: un movimiento o un gasto fijo todavía lo usa.
     h.bd.error = { code: "23503" };
     expect((await ejecutar(eliminarCategoria, { id: ID })).estado?.error).toBe(
-      "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarla.",
+      "No se puede eliminar porque tiene movimientos, gastos fijos o presupuestos. Puedes desactivarla.",
     );
     expect((await ejecutar(eliminarMetodo, { id: ID })).estado?.error).toBe(
       "No se puede eliminar porque tiene movimientos o gastos fijos. Puedes desactivarlo.",
@@ -293,10 +293,12 @@ describe("Eliminar o desactivar según el uso", () => {
     h.listas.categorias = [
       { id: "c1", nombre: "Transporte", tipo: "gasto", color: "#0ea5e9", activo: true },
       { id: "c2", nombre: "Viajes", tipo: "gasto", color: "#f97316", activo: false },
+      { id: "c3", nombre: "Comidas", tipo: "gasto", color: "#f97316", activo: true },
     ];
     h.bd.lecturas.categorias = [
       { id: "c1", ...uso(3, [{ descripcion: "Pasaje mensual", activo: true }, { descripcion: "Taxi", activo: false }]) },
       { id: "c2", ...uso(0) },
+      { id: "c3", ...uso(0), presupuestos: [{ count: 1 }] },
     ];
     const categorias = renderToStaticMarkup(await PaginaCategorias());
     const transporte = fila(categorias, "Transporte");
@@ -308,6 +310,9 @@ describe("Eliminar o desactivar según el uso", () => {
     expect(viajes).toContain("Sin movimientos ni gastos fijos: puedes eliminarla.");
     expect(viajes).toContain("¿Eliminar «Viajes»? No se puede deshacer.");
     expect(viajes).toContain("Sí, eliminar");
+    const comidas = fila(categorias, "Comidas");
+    expect(comidas).toContain("Usada en 1 presupuesto.");
+    expect(comidas).not.toContain("Sí, eliminar");
 
     h.listas.metodos = [
       { id: "m1", nombre: "Caja chica", tipo: "efectivo", tarjeta_id: null, activo: true },

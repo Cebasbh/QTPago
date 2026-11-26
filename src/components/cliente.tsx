@@ -2,7 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { CreditCard, Home, ListOrdered, Loader2, Repeat, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
+import { CreditCard, Home, ListOrdered, Loader2, PieChart, Repeat, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { claseBoton, cx, type VarianteBoton } from "./ui";
 
@@ -48,10 +48,10 @@ export function BotonEnviar({
   );
 }
 
-// Pestañas del prototipo de baja fidelidad: Resumen | Pagos | Hogar.
 const PESTANAS = [
   { href: "/", etiqueta: "Resumen", tambien: ["/movimientos", "/tarjetas"] },
   { href: "/pagos", etiqueta: "Pagos", tambien: [] },
+  { href: "/presupuestos", etiqueta: "Presupuestos", tambien: [] },
   { href: "/hogar", etiqueta: "Hogar", tambien: [] },
 ];
 
@@ -109,6 +109,7 @@ const LATERAL: { titulo?: string; items: { href: string; etiqueta: string; Icono
       { href: "/movimientos", etiqueta: "Movimientos", Icono: ListOrdered },
       { href: "/tarjetas", etiqueta: "Tarjetas", Icono: CreditCard },
       { href: "/gastos-fijos", etiqueta: "Gastos fijos", Icono: Repeat },
+      { href: "/presupuestos", etiqueta: "Presupuestos", Icono: PieChart },
     ],
   },
   { titulo: "Cuenta", items: [{ href: "/ajustes", etiqueta: "Ajustes", Icono: Settings }] },
