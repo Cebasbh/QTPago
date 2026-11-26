@@ -48,7 +48,7 @@ function Fila({ item }: { item: ItemPago }) {
         {item.urgencia === "pagado" ? (
           item.automatico ? (
             <InsigniaEstado estado="auto" />
-          ) : item.origen === "movimiento" ? (
+          ) : item.origen === "movimiento" && item.vencimiento ? (
             <form action={cambiarEstadoPago}>
               <input type="hidden" name="id" value={item.id} />
               <input type="hidden" name="accion" value="deshacer" />

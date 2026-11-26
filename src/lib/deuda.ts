@@ -24,6 +24,7 @@ export async function obtenerCuotas(filtro: {
   tarjetaId?: string;
   desde?: FechaISO;
   hasta?: FechaISO;
+  incluirVencidasAntesDe?: FechaISO;
   pagoDesde?: FechaISO;
   pagoHasta?: FechaISO;
 }): Promise<CuotaConTarjeta[]> {
@@ -35,7 +36,11 @@ export async function obtenerCuotas(filtro: {
     .order("numero");
   if (filtro.estado) q = q.eq("estado", filtro.estado);
   if (filtro.tarjetaId) q = q.eq("compras_cuotas.tarjeta_id", filtro.tarjetaId);
-  if (filtro.desde) q = q.gte("fecha_vencimiento", filtro.desde);
+  if (filtro.desde) {
+    q = filtro.incluirVencidasAntesDe
+      ? q.or(`fecha_vencimiento.gte.${filtro.desde},fecha_vencimiento.lt.${filtro.incluirVencidasAntesDe}`)
+      : q.gte("fecha_vencimiento", filtro.desde);
+  }
   if (filtro.hasta) q = q.lte("fecha_vencimiento", filtro.hasta);
   if (filtro.pagoDesde) q = q.gte("fecha_pago", filtro.pagoDesde);
   if (filtro.pagoHasta) q = q.lte("fecha_pago", filtro.pagoHasta);
