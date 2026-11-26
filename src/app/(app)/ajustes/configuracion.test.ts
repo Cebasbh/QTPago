@@ -24,6 +24,7 @@ const h = vi.hoisted(() => {
     sinSesion: false,
     /** Lo que devuelve la lectura de cada tabla. */
     lecturas: {} as Record<string, unknown[]>,
+    errorPresupuestos: false,
   };
   const listas = { categorias: [] as unknown[], metodos: [] as unknown[] };
   /** Consulta que se puede esperar directamente o seguir encadenando, como las de supabase-js. */
@@ -48,7 +49,9 @@ const h = vi.hoisted(() => {
       insert: (datos: Record<string, unknown>) => consulta({ tabla, op: "insert", datos, filtros: [] }),
       update: (datos: Record<string, unknown>) => consulta({ tabla, op: "update", datos, filtros: [] }),
       delete: () => consulta({ tabla, op: "delete", datos: {}, filtros: [] }),
-      select: async () => ({ data: bd.lecturas[tabla] ?? [], error: null }),
+      select: async (campos: string) => bd.errorPresupuestos && campos.includes("presupuestos")
+        ? { data: null, error: { code: "PGRST200", message: "No se encontró la relación con presupuestos." } }
+        : { data: bd.lecturas[tabla] ?? [], error: null },
     }),
   };
   return { Redireccion, bd, listas, supabase };
@@ -264,6 +267,19 @@ describe("Métodos de pago", () => {
 });
 
 describe("Eliminar o desactivar según el uso", () => {
+  it("muestra las categorías aunque todavía no se haya aplicado la migración de presupuestos", async () => {
+    h.listas.categorias = [{ id: "c1", nombre: "Transporte", tipo: "gasto", color: "#0ea5e9", activo: true }];
+    h.bd.lecturas.categorias = [{ id: "c1", movimientos: [{ count: 1 }], gastos_fijos: [] }];
+    h.bd.errorPresupuestos = true;
+    try {
+      const html = renderToStaticMarkup(await PaginaCategorias());
+      expect(html).toContain("Transporte");
+      expect(html).toContain("Usada en 1 movimiento.");
+    } finally {
+      h.bd.errorPresupuestos = false;
+    }
+  });
+
   it("borra una categoría o un método que nunca se usó; lo usado no se borra y se explica que se puede desactivar", async () => {
     expect((await ejecutar(eliminarCategoria, { id: ID })).estado).toEqual({ ok: "Categoría eliminada." });
     expect((await ejecutar(eliminarMetodo, { id: ID })).estado).toEqual({ ok: "Método de pago eliminado." });

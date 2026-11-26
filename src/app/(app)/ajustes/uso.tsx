@@ -23,7 +23,11 @@ type Fila = {
 export async function obtenerUso(tabla: "categorias" | "metodos_pago"): Promise<Map<string, Uso>> {
   const { supabase } = await requerirUsuario();
   const campos = "id, movimientos(count), gastos_fijos(descripcion, activo)";
-  const { data, error } = await supabase.from(tabla).select(tabla === "categorias" ? `${campos}, presupuestos(count)` : campos);
+  let { data, error } = await supabase.from(tabla).select(tabla === "categorias" ? `${campos}, presupuestos(count)` : campos);
+  // El despliegue de la app puede adelantarse a la migración de Presupuestos.
+  if (tabla === "categorias" && error?.code === "PGRST200" && error.message.includes("presupuestos")) {
+    ({ data, error } = await supabase.from(tabla).select(campos));
+  }
   if (error) throw error;
   return new Map(
     (data as unknown as Fila[]).map((f) => [
