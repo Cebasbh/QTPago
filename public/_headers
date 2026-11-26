@@ -1,0 +1,4 @@
+# Cabeceras de Cloudflare para los archivos estáticos (no se publica como archivo).
+# Los archivos de _next/static llevan un hash en el nombre: el navegador puede guardarlos un año.
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable

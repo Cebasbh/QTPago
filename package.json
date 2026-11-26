@@ -15,6 +15,7 @@
     "test:hu02": "node e2e/hu02/caja-negra-http.mjs"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.19",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "lucide-react": "^1.73.0",
@@ -25,7 +26,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.3.16",
-    "@rolldown/binding-win32-x64-msvc": "^1.2.19",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
@@ -38,6 +38,10 @@
     "tailwindcss": "^4",
     "typescript": "^5",
     "undici": "^7.30.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "wrangler": "^4.168.0"
+  },
+  "optionalDependencies": {
+    "@rolldown/binding-win32-x64-msvc": "^1.2.19"
   }
 }
