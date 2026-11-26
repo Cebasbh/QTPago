@@ -67,7 +67,7 @@ export function SeccionDesplegable({
   children: React.ReactNode;
 }) {
   return (
-    <details open={abierta} className={cx("group/seccion rounded-2xl border bg-superficie", peligro ? "border-red-500/25" : "border-borde")}>
+    <details open={abierta} className={cx("plegable group/seccion rounded-2xl border bg-superficie", peligro ? "border-red-500/25" : "border-borde")}>
       <summary
         className={cx(
           "flex min-h-18 cursor-pointer list-none items-center gap-3.5 rounded-2xl px-4 py-4 transition-colors select-none group-open/seccion:rounded-b-none sm:px-6",

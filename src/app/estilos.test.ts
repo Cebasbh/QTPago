@@ -11,13 +11,26 @@ vi.mock("./globals.css", () => ({}));
 vi.mock("next/font/google", () => ({ Geist: () => ({ variable: "" }), Geist_Mono: () => ({ variable: "" }) }));
 
 const css = readFileSync(fileURLToPath(new URL("./globals.css", import.meta.url)), "utf8");
+/** Las declaraciones de la primera regla que empieza con ese selector. */
+const regla = (selector: string) => css.match(new RegExp(`(?:^|\\n)\\s*${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 const MOVIMIENTO = "@media (prefers-reduced-motion: no-preference)";
+
+describe("La pantalla no salta hacia un lado", () => {
+  it("la barra de desplazamiento tiene su sitio reservado, con el fondo de la app: que aparezca no mueve el contenido", () => {
+    expect(regla("html")).toMatch(/scrollbar-gutter:\s*stable/);
+    expect(regla("html")).toMatch(/background:\s*var\(--color-fondo\)/);
+  });
+
+  it("la lista desplegable se abre hacia abajo y solo sube si abajo no cabe", () => {
+    expect(css).toMatch(/select\.lista-desplegable::picker\(select\)\s*\{[^}]*position-try-order:\s*normal/);
+  });
+});
 
 describe("Movimiento de las pantallas de acceso, Mi cuenta y la configuración", () => {
   it("solo hay movimiento si el sistema no pidió reducirlo", () => {
     const partes = css.split(MOVIMIENTO);
     expect(partes).toHaveLength(2);
-    for (const clase of [".entrada", ".animada", ".brota"]) {
+    for (const clase of [".entrada", ".animada", ".brota", ".plegable"]) {
       expect(partes[0]).not.toContain(`${clase} `);
       expect(partes[1]).toContain(clase);
     }

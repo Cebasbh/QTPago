@@ -18,7 +18,7 @@ export default async function PaginaCuenta() {
   return (
     <div className="mx-auto w-full max-w-2xl xl:max-w-5xl">
       <Encabezado titulo="Mi cuenta" volver="/ajustes" />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <div className="entrada grid grid-cols-1 gap-4 xl:grid-cols-[18rem_minmax(0,1fr)] xl:items-start xl:gap-6">
         {/* En pantallas grandes, la foto queda fija a la izquierda mientras se recorren los formularios. */}
         <Seccion titulo="Foto de perfil" className="xl:sticky xl:top-10">
           <FormFoto tieneFoto={!!perfil.foto_ruta} nombre={nombre} avatar={<Avatar nombre={nombre} foto={perfil.foto_ruta} tamano={96} />} />

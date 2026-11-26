@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { Alerta, Encabezado } from "./ui";
+import { Alerta, Encabezado, SeccionDesplegable } from "./ui";
 
 // HU02 · «Volver» vive en el encabezado compartido: Mi cuenta y las demás pantallas con `volver` usan el mismo botón.
 vi.mock("next/link", () => ({
@@ -23,6 +23,15 @@ describe("Marcas para el movimiento", () => {
     for (const [tipo, rol] of [["error", "alert"], ["ok", "status"], ["info", "status"]] as const) {
       const html = renderToStaticMarkup(Alerta({ tipo, children: "Mensaje" }));
       expect(html).toMatch(new RegExp(`^<p role="${rol}" class="alerta `));
+    }
+  });
+
+  it("la sección plegable lleva la clase «plegable», cerrada o abierta", () => {
+    for (const abierta of [false, true]) {
+      const html = renderToStaticMarkup(SeccionDesplegable({ titulo: "Contraseña", abierta, children: "contenido" }));
+      const apertura = html.match(/^<details\b[^>]*>/)?.[0] ?? "";
+      expect(apertura).toMatch(/class="plegable /);
+      expect(/\sopen=""/.test(apertura)).toBe(abierta);
     }
   });
 });
