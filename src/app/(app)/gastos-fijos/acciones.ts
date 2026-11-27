@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { hoyLima } from "@/lib/fechas";
+import { esPeriodoValido, hoyLima, periodoDe } from "@/lib/fechas";
 import { VALORES_FRECUENCIA } from "@/lib/gastos-fijos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { EstadoAccion } from "@/lib/tipos";
@@ -60,4 +60,56 @@ export async function alternarGastoFijo(fd: FormData) {
   }
   revalidatePath("/", "layout");
   redirect("/gastos-fijos");
+}
+
+/** RF12: ejecuta la generación mensual (idempotente) para el periodo indicado o el mes actual. */
+export async function generarGastosFijosMes(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  try {
+    const { supabase } = await requerirUsuario();
+    const pCrudo = String(fd.get("periodo") ?? "").trim();
+    const periodo = pCrudo ? (esPeriodoValido(pCrudo) ? pCrudo : null) : periodoDe(hoyLima());
+    if (!periodo) return { error: "El periodo seleccionado no es válido." };
+
+    const { data, error } = await supabase.rpc("generar_gastos_fijos", { p_periodo: periodo });
+    if (error) throw error;
+    const creados = Number(data ?? 0);
+    revalidatePath("/", "layout");
+    if (creados > 0) {
+      return {
+        ok:
+          creados === 1
+            ? "Se generó 1 gasto fijo pendiente para este mes."
+            : `Se generaron ${creados} gastos fijos pendientes para este mes.`,
+      };
+    }
+    return { info: "Los gastos fijos de este mes ya estaban al día (sin duplicados)." };
+  } catch (e) {
+    return { error: mensajeError(e) };
+  }
+}
+
+/** RF12: marca un gasto fijo generado como pagado (hoy, hora Lima) o lo revierte a pendiente. */
+export async function actualizarEstadoGastoFijoGenerado(fd: FormData) {
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "").trim();
+  if (!esUuid(id)) return;
+  const accion = String(fd.get("accion") ?? "pagar");
+  if (accion === "deshacer") {
+    const { error } = await supabase
+      .from("movimientos")
+      .update({ estado: "pendiente", fecha_pago: null })
+      .eq("id", id)
+      .not("gasto_fijo_id", "is", null)
+      .not("fecha_vencimiento", "is", null);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from("movimientos")
+      .update({ estado: "pagado", fecha_pago: hoyLima() })
+      .eq("id", id)
+      .eq("estado", "pendiente")
+      .not("gasto_fijo_id", "is", null);
+    if (error) throw error;
+  }
+  revalidatePath("/", "layout");
 }

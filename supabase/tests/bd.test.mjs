@@ -477,5 +477,47 @@ await como(U6, async () => {
   await q(`delete from gastos_fijos where id = $1`, [creado.id]);
 });
 
+// RF12 · Generación mensual respetando la frecuencia configurada, sin duplicados y conservando el estado pagado.
+await como(U6, async () => {
+  const catGasto = (await q("select id from categorias where tipo = 'gasto' limit 1"))[0].id;
+  const gBim = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, frecuencia, fecha_inicio)
+     values ('Mantenimiento', 200, $1, 10, 'bimestral', '2027-01-05') returning id`,
+    [catGasto],
+  ))[0].id;
+  const gTri = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, frecuencia, fecha_inicio)
+     values ('Arbitrios', 150, $1, 15, 'trimestral', '2027-01-05') returning id`,
+    [catGasto],
+  ))[0].id;
+  const gAnu = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, frecuencia, fecha_inicio)
+     values ('SOAT', 120, $1, 20, 'anual', '2027-01-05') returning id`,
+    [catGasto],
+  ))[0].id;
+
+  const ene = (await q(`select generar_gastos_fijos('2027-01') n`))[0].n;
+  const eneDup = (await q(`select generar_gastos_fijos('2027-01') n`))[0].n;
+  const feb = (await q(`select generar_gastos_fijos('2027-02') n`))[0].n;
+  const mar = (await q(`select generar_gastos_fijos('2027-03') n`))[0].n;
+  const abr = (await q(`select generar_gastos_fijos('2027-04') n`))[0].n;
+  const eneSig = (await q(`select generar_gastos_fijos('2028-01') n`))[0].n;
+
+  ok(ene === 3 && eneDup === 0, `RF12: genera los 3 gastos en su mes de inicio sin duplicados (1ª=${ene}, 2ª=${eneDup})`);
+  ok(feb === 0 && mar === 1 && abr === 1 && eneSig === 3,
+    `RF12: respeta bimestral/trimestral/anual por mes (feb=${feb}, mar=${mar}, abr=${abr}, ene28=${eneSig})`);
+
+  const movBim = (await q(`select id, estado from movimientos where gasto_fijo_id = $1 and periodo = '2027-01'`, [gBim]))[0];
+  ok(movBim?.estado === "pendiente", "RF12: el gasto generado nace como pendiente");
+  await q(`update movimientos set estado = 'pagado', fecha_pago = '2027-01-09' where id = $1`, [movBim.id]);
+  await q(`select generar_gastos_fijos('2027-01')`);
+  const trasReejecucion = (await q(`select estado, fecha_pago::text fp from movimientos where id = $1`, [movBim.id]))[0];
+  ok(trasReejecucion.estado === "pagado" && trasReejecucion.fp === "2027-01-09",
+    "RF12: marcar como pagado persiste y re-ejecutar la generación no revierte ni duplica el cargo");
+
+  await q(`delete from movimientos where gasto_fijo_id in ($1, $2, $3)`, [gBim, gTri, gAnu]);
+  await q(`delete from gastos_fijos where id in ($1, $2, $3)`, [gBim, gTri, gAnu]);
+});
+
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

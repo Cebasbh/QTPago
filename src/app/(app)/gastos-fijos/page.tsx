@@ -13,17 +13,21 @@ import {
   Vacio,
 } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMonedaCuenta } from "@/lib/datos";
-import { hoyLima, nombrePeriodo, periodoDe } from "@/lib/fechas";
+import { fechaCorta, hoyLima, nombrePeriodo, periodoDe } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
 import {
+  correspondeEnPeriodo,
   etiquetaFrecuencia,
   montoMensualEquivalente,
   normalizarFrecuencia,
+  proximoPeriodoAplicable,
+  resumirEstadoPeriodoGastosFijos,
   resumirGastosFijos,
 } from "@/lib/gastos-fijos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import { estadoEfectivo, type GastoFijo, type Movimiento } from "@/lib/tipos";
-import { alternarGastoFijo } from "./acciones";
+import { actualizarEstadoGastoFijoGenerado, alternarGastoFijo } from "./acciones";
+import { PanelGeneracionMes } from "./boton-generar";
 
 export const metadata: Metadata = { title: "Gastos fijos" };
 
@@ -49,6 +53,7 @@ export default async function PaginaGastosFijos() {
   );
   const catPorId = new Map(categorias.map((c) => [c.id, c]));
   const resumen = resumirGastosFijos(gastos);
+  const estadoMes = resumirEstadoPeriodoGastosFijos(gastos, delMes, periodo, hoy);
 
   const subtitulo =
     gastos.length === 0
@@ -71,10 +76,50 @@ export default async function PaginaGastosFijos() {
         <Vacio>
           <Repeat className="mx-auto mb-2 size-6 text-apagado" />
           Define una vez tus pagos recurrentes (alquiler, servicios, suscripciones) con su monto y frecuencia, y QTPago
-          los gestionará por ti.
+          los generará automáticamente según su ciclo.
         </Vacio>
       ) : (
         <div className="space-y-4">
+          {activos.length > 0 && (
+            <Tarjeta className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div>
+                  <p className="text-xs text-tenue">Corresponden en {nombrePeriodo(periodo).toLowerCase()}</p>
+                  <p className="mt-0.5 text-lg font-bold num">
+                    {estadoMes.generados} / {estadoMes.corresponden}
+                  </p>
+                  {estadoMes.noCorresponden > 0 && (
+                    <p className="text-xs text-apagado">
+                      {estadoMes.noCorresponden} en otro mes por frecuencia
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-xs text-tenue">Pendientes del mes</p>
+                  <p className="mt-0.5 text-lg font-bold text-amber-400 num">
+                    {dinero(estadoMes.montoPendiente, moneda)}
+                  </p>
+                  <p className="text-xs text-apagado">
+                    {estadoMes.pendientes} pendiente{estadoMes.pendientes === 1 ? "" : "s"}
+                    {estadoMes.vencidos > 0 && ` (${estadoMes.vencidos} vencido${estadoMes.vencidos === 1 ? "" : "s"})`}
+                  </p>
+                </div>
+                <div className="col-span-2 sm:col-span-1">
+                  <p className="text-xs text-tenue">Pagados del mes</p>
+                  <p className="mt-0.5 text-lg font-bold text-emerald-400 num">
+                    {dinero(estadoMes.montoPagado, moneda)}
+                  </p>
+                  <p className="text-xs text-apagado">
+                    {estadoMes.pagados} pagado{estadoMes.pagados === 1 ? "" : "s"}
+                  </p>
+                </div>
+              </div>
+              <div className="border-t border-borde pt-3">
+                <PanelGeneracionMes periodo={periodo} sinGenerar={estadoMes.sinGenerar} />
+              </div>
+            </Tarjeta>
+          )}
+
           {activos.length > 0 && (
             <Tarjeta className="p-0">
               <div className="px-4 pt-4">
@@ -84,31 +129,72 @@ export default async function PaginaGastosFijos() {
                 {activos.map((g) => {
                   const mov = delMes.get(g.id);
                   const cat = catPorId.get(g.categoria_id);
+                  const aplicaMes = correspondeEnPeriodo(g.fecha_inicio, periodo, g.frecuencia);
+                  const estadoMov = mov ? estadoEfectivo(mov, hoy) : null;
+                  const proximo = !aplicaMes
+                    ? proximoPeriodoAplicable(g.fecha_inicio, periodo, g.frecuencia)
+                    : null;
+
                   return (
                     <li key={g.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
                       <Punto color={cat?.color ?? "#94a3b8"} />
                       <Link href={`/gastos-fijos/${g.id}`} className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate font-medium">{g.descripcion}</p>
                           <Insignia>{etiquetaFrecuencia(g.frecuencia)}</Insignia>
                         </div>
                         <p className="mt-0.5 text-xs text-tenue">
                           Día {g.dia_vencimiento} · {cat?.nombre ?? "Sin categoría"}
                           {g.cobro_automatico && " · se cobra solo"}
+                          {mov?.estado === "pagado" && mov.fecha_pago && ` · pagado ${fechaCorta(mov.fecha_pago)}`}
+                          {mov?.estado === "pendiente" &&
+                            mov.fecha_vencimiento &&
+                            ` · vence ${fechaCorta(mov.fecha_vencimiento)}`}
+                          {!mov && proximo && ` · próximo: ${nombrePeriodo(proximo).toLowerCase()}`}
                         </p>
                       </Link>
-                      <div className="ml-auto flex flex-col items-end gap-1">
-                        <span className="font-semibold num">{dinero(g.monto, moneda)}</span>
-                        {g.frecuencia !== "mensual" && (
-                          <span className="text-[11px] text-apagado num">
-                            {dinero(montoMensualEquivalente(g.monto, g.frecuencia), moneda)}/mes
-                          </span>
-                        )}
-                        <div className="flex items-center gap-2">
-                          {mov && (
-                            <Link href={`/movimientos/${mov.id}`}>
-                              <InsigniaEstado estado={estadoEfectivo(mov, hoy)} />
-                            </Link>
+                      <div className="ml-auto flex flex-col items-end gap-1.5">
+                        <div className="text-right">
+                          <span className="font-semibold num">{dinero(g.monto, moneda)}</span>
+                          {g.frecuencia !== "mensual" && (
+                            <span className="block text-[11px] text-apagado num">
+                              {dinero(montoMensualEquivalente(g.monto, g.frecuencia), moneda)}/mes
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-end gap-2">
+                          {mov && estadoMov ? (
+                            <>
+                              <Link href={`/movimientos/${mov.id}`}>
+                                <InsigniaEstado estado={estadoMov} />
+                              </Link>
+                              {(estadoMov === "pendiente" || estadoMov === "vencido") && (
+                                <form action={actualizarEstadoGastoFijoGenerado}>
+                                  <input type="hidden" name="id" value={mov.id} />
+                                  <input type="hidden" name="accion" value="pagar" />
+                                  <BotonEnviar
+                                    variante="secundario"
+                                    className="px-2.5 py-1 text-xs"
+                                    pendiente="…"
+                                  >
+                                    Marcar pagado
+                                  </BotonEnviar>
+                                </form>
+                              )}
+                              {mov.estado === "pagado" && mov.fecha_vencimiento && (
+                                <form action={actualizarEstadoGastoFijoGenerado}>
+                                  <input type="hidden" name="id" value={mov.id} />
+                                  <input type="hidden" name="accion" value="deshacer" />
+                                  <BotonEnviar variante="fantasma" className="px-2 py-1 text-xs" pendiente="…">
+                                    Deshacer
+                                  </BotonEnviar>
+                                </form>
+                              )}
+                            </>
+                          ) : aplicaMes ? (
+                            <Insignia>Pendiente de generar</Insignia>
+                          ) : (
+                            <Insignia>No aplica este mes</Insignia>
                           )}
                           <Link
                             href={`/gastos-fijos/${g.id}`}
