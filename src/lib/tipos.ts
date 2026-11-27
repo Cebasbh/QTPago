@@ -7,6 +7,7 @@ export type TipoMetodo = "efectivo" | "debito" | "credito" | "billetera" | "tran
 export type FrecuenciaGastoFijo = "mensual" | "bimestral" | "trimestral" | "semestral" | "anual";
 export type RolIntegranteHogar = "administrador" | "consulta";
 export type EstadoIntegranteHogar = "activo" | "pendiente" | "inactivo";
+export type ModoDivisionGasto = "monto" | "porcentaje";
 
 export interface Perfil {
   id: string;
@@ -137,6 +138,28 @@ export interface IntegranteHogar {
   usuario_id: string | null;
   codigo_invitacion: string;
   creado_en: string;
+}
+
+export interface GastoCompartido {
+  id: string;
+  owner_id: string;
+  hogar_id: string;
+  movimiento_id: string | null;
+  descripcion: string;
+  monto_total: number;
+  fecha: FechaISO;
+  moneda_codigo: string;
+  modo_division: ModoDivisionGasto;
+  creado_en: string;
+}
+
+export interface DivisionGastoCompartido {
+  id: string;
+  owner_id: string;
+  gasto_compartido_id: string;
+  integrante_id: string;
+  monto: number;
+  porcentaje: number;
 }
 
 /** Resultado estándar de una Server Action usada con useActionState. `info`: no hubo nada que hacer. */

@@ -569,5 +569,63 @@ const anonInv = await falla(async () => {
 });
 ok(anonInv === "42501", `RF14: anon no puede ejecutar aceptar_invitacion_hogar (${anonInv})`);
 
+// RF15 · Gastos compartidos: división por monto o porcentaje, validación de suma exacta y solo consulta para invitados.
+const gastoCompU5 = await como(U5, async () => {
+  const ints = await q(`select id, rol from integrantes_hogar where hogar_id = $1 order by rol`, [hogarU5]);
+  const [adminInt, invInt] = ints;
+
+  // Rechaza suma que no coincide con monto_total
+  const errSuma = await falla(() =>
+    q(
+      `select guardar_gasto_compartido(null, $1, null, 'Alquiler', 900, '2026-11-20', 'PEN', 'monto', $2::jsonb)`,
+      [hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 500, porcentaje: 55.56 }, { integrante_id: invInt.id, monto: 300, porcentaje: 44.44 }])],
+    ),
+  );
+  ok(errSuma === "22023", `RF15: la BD rechaza divisiones cuya suma no coincide con el monto total (${errSuma})`);
+
+  // Rechaza modo porcentaje cuya suma no sea 100%
+  const errPct = await falla(() =>
+    q(
+      `select guardar_gasto_compartido(null, $1, null, 'Internet', 100, '2026-11-20', 'PEN', 'porcentaje', $2::jsonb)`,
+      [hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 60, porcentaje: 60 }, { integrante_id: invInt.id, monto: 40, porcentaje: 35 }])],
+    ),
+  );
+  ok(errPct === "22023", `RF15: la BD rechaza división por porcentaje distinta de 100% (${errPct})`);
+
+  // Guarda correctamente por porcentaje (60% / 40% de 900 = 540 / 360)
+  const gid = (await q(
+    `select guardar_gasto_compartido(null, $1, null, 'Alquiler', 900, '2026-11-20', 'PEN', 'porcentaje', $2::jsonb) id`,
+    [hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 540, porcentaje: 60 }, { integrante_id: invInt.id, monto: 360, porcentaje: 40 }])],
+  ))[0].id;
+
+  // Edita a modo monto (450 / 450 = 900)
+  await q(
+    `select guardar_gasto_compartido($1, $2, null, 'Alquiler Nov', 900, '2026-11-21', 'PEN', 'monto', $3::jsonb)`,
+    [gid, hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 450, porcentaje: 50 }, { integrante_id: invInt.id, monto: 450, porcentaje: 50 }])],
+  );
+  const divs = await q(`select monto::text, porcentaje::text from gastos_compartidos_divisiones where gasto_compartido_id = $1`, [gid]);
+  ok(divs.length === 2 && divs.every((d) => d.monto === "450.00" && d.porcentaje === "50.00"),
+    "RF15: guarda y edita un gasto compartido con sus divisiones exactas");
+
+  return gid;
+});
+
+// U6 (miembro invitado de U5) puede consultar los gastos compartidos y divisiones, pero NO modificarlos ni borrarlos.
+await como(U6, async () => {
+  const gs = await q(`select id, descripcion, monto_total::text from gastos_compartidos where id = $1`, [gastoCompU5]);
+  const ds = await q(`select id, monto::text from gastos_compartidos_divisiones where gasto_compartido_id = $1`, [gastoCompU5]);
+  const borrar = (await db.query(`delete from gastos_compartidos where id = $1`, [gastoCompU5])).affectedRows;
+  const editar = (await db.query(`update gastos_compartidos set monto_total = 1 where id = $1`, [gastoCompU5])).affectedRows;
+  ok(gs.length === 1 && ds.length === 2 && borrar === 0 && editar === 0,
+    "RF15: el miembro invitado consulta gastos compartidos y sus aportes en solo lectura");
+});
+
+// U4 (externo) no ve ningún gasto compartido ni división ajena.
+await como(U4, async () => {
+  const gs = await q(`select id from gastos_compartidos where id = $1`, [gastoCompU5]);
+  const ds = await q(`select id from gastos_compartidos_divisiones where gasto_compartido_id = $1`, [gastoCompU5]);
+  ok(gs.length === 0 && ds.length === 0, "RF15: un usuario externo no ve gastos compartidos ni divisiones ajenas");
+});
+
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

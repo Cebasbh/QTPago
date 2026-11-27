@@ -1,10 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { calcularDivisionPorMonto, calcularDivisionPorPorcentaje } from "@/lib/compartidos";
+import { obtenerMonedaCuenta } from "@/lib/datos";
 import { esCodigoInvitacionValido, normalizarCorreoOpcional } from "@/lib/hogar";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { EstadoAccion } from "@/lib/tipos";
-import { ErrorValidacion, esUuid, mensajeError, texto, uuid } from "@/lib/validacion";
+import { ErrorValidacion, esUuid, fecha, mensajeError, monto, opcion, texto, uuid } from "@/lib/validacion";
 
 function errorHogar(e: unknown): string {
   if (e instanceof ErrorValidacion) return e.message;
@@ -13,7 +15,7 @@ function errorHogar(e: unknown): string {
   if (err?.code === "22023") return err.message || "Esta acción no aplica para tu cuenta.";
   if (err?.code === "23505") return "Ya existe un integrante con ese nombre o correo en tu hogar.";
   if (err?.code === "42P01" || err?.code === "PGRST205") {
-    return "Falta aplicar la migración de Hogar en Supabase (0008_hogar_integrantes.sql).";
+    return "Falta aplicar la migración de Hogar en Supabase.";
   }
   return mensajeError(e);
 }
@@ -29,7 +31,7 @@ export async function crearHogar(_: EstadoAccion, fd: FormData): Promise<EstadoA
     return { error: errorHogar(e) };
   }
   revalidatePath("/hogar");
-  return { ok: "Hogar creado. Ya puedes agregar o invitar integrantes." };
+  return { ok: "Hogar creado. Ya puedes agregar integrantes y dividir gastos." };
 }
 
 /** RF14: cambia el nombre del hogar propio. */
@@ -133,4 +135,80 @@ export async function aceptarInvitacionHogar(_: EstadoAccion, fd: FormData): Pro
   }
   revalidatePath("/hogar");
   return { ok: "Te uniste al hogar con acceso de solo consulta." };
+}
+
+/** RF15: crea o actualiza un gasto compartido dividido por monto o porcentaje validando la suma total. */
+export async function guardarGastoCompartido(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  try {
+    const { supabase } = await requerirUsuario();
+    const gastoId = uuid(fd, "gasto_id", { opcional: true, etiqueta: "El gasto compartido" });
+    const hogarId = uuid(fd, "hogar_id", { etiqueta: "el hogar" })!;
+    const movimientoId = uuid(fd, "movimiento_id", { opcional: true, etiqueta: "El gasto vinculado" });
+    const descripcion = texto(fd, "descripcion", { requerido: true, max: 120, etiqueta: "La descripción" });
+    const montoTotal = monto(fd, "monto_total", "El monto total");
+    const fechaGasto = fecha(fd, "fecha", "La fecha");
+    const modoDivision = opcion(fd, "modo_division", ["monto", "porcentaje"] as const, "El modo de división");
+
+    let crudo: unknown;
+    try {
+      crudo = JSON.parse(String(fd.get("divisiones_json") ?? "[]"));
+    } catch {
+      throw new ErrorValidacion("Las divisiones enviadas no son válidas.");
+    }
+    if (!Array.isArray(crudo) || crudo.length === 0) {
+      throw new ErrorValidacion("Incluye al menos un integrante en la división.");
+    }
+
+    const filas = crudo.map((item) => {
+      const obj = item as { integrante_id?: unknown; valor?: unknown };
+      const integrante_id = String(obj?.integrante_id ?? "").trim();
+      if (!esUuid(integrante_id)) throw new ErrorValidacion("Algún integrante seleccionado no es válido.");
+      const valor = Number(String(obj?.valor ?? "0").trim().replace(",", "."));
+      return { integrante_id, valor };
+    });
+
+    const resultado =
+      modoDivision === "monto"
+        ? calcularDivisionPorMonto(
+            montoTotal,
+            filas.map((f) => ({ integrante_id: f.integrante_id, monto: f.valor })),
+          )
+        : calcularDivisionPorPorcentaje(
+            montoTotal,
+            filas.map((f) => ({ integrante_id: f.integrante_id, porcentaje: f.valor })),
+          );
+
+    if (!resultado.ok) {
+      throw new ErrorValidacion(resultado.error ?? "La suma de las divisiones debe coincidir con el monto total.");
+    }
+
+    const monedaCodigo = await obtenerMonedaCuenta();
+    const { error } = await supabase.rpc("guardar_gasto_compartido", {
+      p_gasto_id: gastoId,
+      p_hogar_id: hogarId,
+      p_movimiento_id: movimientoId,
+      p_descripcion: descripcion,
+      p_monto_total: montoTotal,
+      p_fecha: fechaGasto,
+      p_moneda_codigo: monedaCodigo,
+      p_modo_division: modoDivision,
+      p_divisiones: resultado.divisiones,
+    });
+    if (error) throw error;
+
+    revalidatePath("/hogar");
+    return { ok: gastoId ? "División actualizada correctamente." : "Gasto compartido guardado correctamente." };
+  } catch (e) {
+    return { error: errorHogar(e) };
+  }
+}
+
+/** RF15: elimina un gasto compartido propio y sus divisiones. */
+export async function eliminarGastoCompartido(fd: FormData) {
+  const { supabase } = await requerirUsuario();
+  const id = String(fd.get("id") ?? "").trim();
+  if (!esUuid(id)) return;
+  const { error } = await supabase.from("gastos_compartidos").delete().eq("id", id);
+  if (error) throw error;
+  revalidatePath("/hogar");
 }

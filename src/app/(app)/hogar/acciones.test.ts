@@ -5,6 +5,8 @@ import {
   agregarIntegrante,
   alternarEstadoIntegrante,
   crearHogar,
+  eliminarGastoCompartido,
+  guardarGastoCompartido,
   renombrarHogar,
 } from "./acciones";
 
@@ -13,6 +15,7 @@ const h = vi.hoisted(() => {
     error: null as { code?: string; message?: string } | null,
     inserciones: [] as { tabla: string; datos: Record<string, unknown> }[],
     actualizaciones: [] as { tabla: string; datos: Record<string, unknown>; filtros: string[] }[],
+    eliminaciones: [] as { tabla: string; id: string }[],
     rpcs: [] as { nombre: string; args?: Record<string, unknown> }[],
   };
   const supabase = {
@@ -40,6 +43,13 @@ const h = vi.hoisted(() => {
         };
         return q;
       },
+      delete: () => ({
+        eq: async (_col: string, id: string) => {
+          if (bd.error) return { error: bd.error };
+          bd.eliminaciones.push({ tabla, id });
+          return { error: null };
+        },
+      }),
     }),
     rpc: async (nombre: string, args?: Record<string, unknown>) => {
       bd.rpcs.push({ nombre, args });
@@ -50,10 +60,13 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/supabase/server", () => ({ requerirUsuario: async () => ({ supabase: h.supabase, userId: "uid-1" }) }));
+vi.mock("@/lib/datos", () => ({ obtenerMonedaCuenta: async () => "PEN" }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const HOGAR = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
-const INTEGRANTE = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+const INT1 = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e";
+const INT2 = "3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f";
+const GASTO = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a";
 
 function formulario(campos: Record<string, string>): FormData {
   const fd = new FormData();
@@ -65,6 +78,7 @@ beforeEach(() => {
   h.bd.error = null;
   h.bd.inserciones = [];
   h.bd.actualizaciones = [];
+  h.bd.eliminaciones = [];
   h.bd.rpcs = [];
 });
 
@@ -124,20 +138,20 @@ describe("RF14 · Hogar e integrantes", () => {
   it("actualiza datos de un integrante y alterna su estado solo si tiene rol consulta", async () => {
     const res = await actualizarIntegrante(
       undefined,
-      formulario({ id: INTEGRANTE, nombre: "Ana María", correo: "ana@ejemplo.com" }),
+      formulario({ id: INT1, nombre: "Ana María", correo: "ana@ejemplo.com" }),
     );
     expect(res?.ok).toMatch(/actualizados/i);
     expect(h.bd.actualizaciones[0]).toEqual({
       tabla: "integrantes_hogar",
       datos: { nombre: "Ana María", correo: "ana@ejemplo.com" },
-      filtros: [`id=${INTEGRANTE}`],
+      filtros: [`id=${INT1}`],
     });
 
-    await alternarEstadoIntegrante(formulario({ id: INTEGRANTE, estado: "inactivo" }));
+    await alternarEstadoIntegrante(formulario({ id: INT1, estado: "inactivo" }));
     expect(h.bd.actualizaciones[1]).toEqual({
       tabla: "integrantes_hogar",
       datos: { estado: "inactivo" },
-      filtros: [`id=${INTEGRANTE}`, "rol=consulta"],
+      filtros: [`id=${INT1}`, "rol=consulta"],
     });
   });
 
@@ -152,5 +166,106 @@ describe("RF14 · Hogar e integrantes", () => {
     h.bd.error = { code: "P0002" };
     const noExiste = await aceptarInvitacionHogar(undefined, formulario({ codigo: "a1b2c3d4e5f6" }));
     expect(noExiste?.error).toMatch(/no existe o ya fue utilizada/i);
+  });
+});
+
+describe("RF15 · Gastos compartidos del hogar", () => {
+  it("guarda un gasto compartido dividido por monto cuando suma el total exacto", async () => {
+    const res = await guardarGastoCompartido(
+      undefined,
+      formulario({
+        hogar_id: HOGAR,
+        descripcion: "Alquiler",
+        monto_total: "900",
+        fecha: "2026-11-27",
+        modo_division: "monto",
+        divisiones_json: JSON.stringify([
+          { integrante_id: INT1, valor: "540" },
+          { integrante_id: INT2, valor: "360" },
+        ]),
+      }),
+    );
+    expect(res?.ok).toMatch(/guardado correctamente/i);
+    expect(h.bd.rpcs).toEqual([
+      {
+        nombre: "guardar_gasto_compartido",
+        args: {
+          p_gasto_id: null,
+          p_hogar_id: HOGAR,
+          p_movimiento_id: null,
+          p_descripcion: "Alquiler",
+          p_monto_total: 900,
+          p_fecha: "2026-11-27",
+          p_moneda_codigo: "PEN",
+          p_modo_division: "monto",
+          p_divisiones: [
+            { integrante_id: INT1, monto: 540, porcentaje: 60 },
+            { integrante_id: INT2, monto: 360, porcentaje: 40 },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("guarda un gasto compartido dividido por porcentaje calculando los montos exactos", async () => {
+    const res = await guardarGastoCompartido(
+      undefined,
+      formulario({
+        hogar_id: HOGAR,
+        descripcion: "Luz y agua",
+        monto_total: "250",
+        fecha: "2026-11-27",
+        modo_division: "porcentaje",
+        divisiones_json: JSON.stringify([
+          { integrante_id: INT1, valor: "70" },
+          { integrante_id: INT2, valor: "30" },
+        ]),
+      }),
+    );
+    expect(res?.ok).toMatch(/guardado/i);
+    expect(h.bd.rpcs[0].args?.p_divisiones).toEqual([
+      { integrante_id: INT1, monto: 175, porcentaje: 70 },
+      { integrante_id: INT2, monto: 75, porcentaje: 30 },
+    ]);
+  });
+
+  it("bloquea el guardado si la suma de montos no coincide con el total o porcentajes != 100%", async () => {
+    const rMonto = await guardarGastoCompartido(
+      undefined,
+      formulario({
+        hogar_id: HOGAR,
+        descripcion: "Mercado",
+        monto_total: "300",
+        fecha: "2026-11-27",
+        modo_division: "monto",
+        divisiones_json: JSON.stringify([
+          { integrante_id: INT1, valor: "100" },
+          { integrante_id: INT2, valor: "150" },
+        ]),
+      }),
+    );
+    expect(rMonto?.error).toMatch(/no coincide con el monto total/i);
+
+    const rPct = await guardarGastoCompartido(
+      undefined,
+      formulario({
+        hogar_id: HOGAR,
+        descripcion: "Internet",
+        monto_total: "120",
+        fecha: "2026-11-27",
+        modo_division: "porcentaje",
+        divisiones_json: JSON.stringify([
+          { integrante_id: INT1, valor: "50" },
+          { integrante_id: INT2, valor: "40" },
+        ]),
+      }),
+    );
+    expect(rPct?.error).toMatch(/100%/i);
+    expect(h.bd.rpcs).toHaveLength(0);
+  });
+
+  it("elimina un gasto compartido propio por UUID", async () => {
+    await eliminarGastoCompartido(formulario({ id: GASTO }));
+    expect(h.bd.eliminaciones).toEqual([{ tabla: "gastos_compartidos", id: GASTO }]);
   });
 });
