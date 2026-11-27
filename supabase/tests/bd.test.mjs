@@ -455,5 +455,27 @@ const definicion = (await q("select prosecdef, provolatile from pg_proc where pr
 ok(anonResumen === "42501" && definicion.prosecdef === false && definicion.provolatile === "s",
   `sin sesión no se puede pedir el resumen (${anonResumen}) y la función respeta los permisos de quien la llama`);
 
+// RF11 · Gastos fijos: frecuencia configurable, categoría de tipo gasto y desactivación.
+await como(U6, async () => {
+  const catGasto = (await q("select id from categorias where tipo = 'gasto' limit 1"))[0].id;
+  const catIngreso = (await q("select id from categorias where tipo = 'ingreso' limit 1"))[0].id;
+  const creado = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento) values ('Agua', 65, $1, 10) returning id, frecuencia, activo`,
+    [catGasto],
+  ))[0];
+  ok(creado.frecuencia === "mensual" && creado.activo === true, "RF11: un gasto fijo nace activo y con frecuencia mensual por defecto");
+  await q(`update gastos_fijos set monto = 180, frecuencia = 'trimestral' where id = $1`, [creado.id]);
+  const editado = (await q(`select monto::text, frecuencia from gastos_fijos where id = $1`, [creado.id]))[0];
+  ok(editado.monto === "180.00" && editado.frecuencia === "trimestral", "RF11: se puede editar el monto y la frecuencia de un gasto fijo");
+  const errFreq = await falla(() => q(`update gastos_fijos set frecuencia = 'semanal' where id = $1`, [creado.id]));
+  ok(errFreq === "23514", `RF11: la BD rechaza frecuencias no válidas (${errFreq})`);
+  const errCat = await falla(() => q(`insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento) values ('Sueldo', 100, $1, 5)`, [catIngreso]));
+  ok(errCat === "42501", `RF11: solo categorías de gasto se admiten en gastos fijos (${errCat})`);
+  await q(`update gastos_fijos set activo = false where id = $1`, [creado.id]);
+  const desact = (await q(`select activo from gastos_fijos where id = $1`, [creado.id]))[0];
+  ok(desact.activo === false, "RF11: se puede desactivar un gasto fijo");
+  await q(`delete from gastos_fijos where id = $1`, [creado.id]);
+});
+
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

@@ -4,6 +4,7 @@ export type TipoMovimiento = "gasto" | "ingreso";
 export type EstadoMovimiento = "pendiente" | "pagado" | "auto";
 export type EstadoEfectivo = EstadoMovimiento | "vencido";
 export type TipoMetodo = "efectivo" | "debito" | "credito" | "billetera" | "transferencia";
+export type FrecuenciaGastoFijo = "mensual" | "bimestral" | "trimestral" | "semestral" | "anual";
 
 export interface Perfil {
   id: string;
@@ -100,6 +101,7 @@ export interface GastoFijo {
   categoria_id: string;
   metodo_pago_id: string | null;
   dia_vencimiento: number;
+  frecuencia: FrecuenciaGastoFijo;
   cobro_automatico: boolean;
   activo: boolean;
   fecha_inicio: FechaISO;
