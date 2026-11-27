@@ -43,8 +43,9 @@ Proyecto del curso Proyecto de Software, Grupo 2.
 | --- | --- |
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Build de producción |
-| `npm test` | Pruebas del motor financiero y de la capa de fechas (Vitest) |
+| `npm test` | Todas las pruebas: Vitest, `test:db` y `test:hu18` (esta última se omite si el `.env` no tiene Supabase) |
 | `npm run test:db` | Aplica las migraciones en un Postgres embebido y prueba RLS, aislamiento entre usuarios, RPCs e idempotencia |
+| `npm run test:hu18` | Compila la app y prueba el resumen mensual por HTTP contra el Supabase del `.env`, con una cuenta temporal que borra al terminar |
 | `npm run db:migrate` | Aplica en Supabase las migraciones pendientes de `supabase/migrations` |
 | `npm run lint` | ESLint |
 

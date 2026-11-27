@@ -125,6 +125,27 @@ await como(U1, async () => {
   ok(nf.estado === "auto" && nf.fp === "2026-10-03", `cobro automático vencido → 'auto' (${nf.estado})`);
 });
 
+// Resumen mensual: cuenta como gasto fijo lo que creó la generación mensual (lo reconoce por su periodo). Eliminar
+// un gasto fijo no debe borrar ni cambiar lo que ya generó, y una compra en cuotas debe ser un solo movimiento por su
+// total. Si alguno de estos casos falla, los meses ya cerrados del resumen cambiarían: avisar al resto del equipo.
+await como(U1, async () => {
+  const generados = (await q(`select count(*)::int n, count(*) filter (where periodo is null)::int sin_periodo from movimientos where gasto_fijo_id is not null`))[0];
+  ok(generados.n > 0 && generados.sin_periodo === 0, `los gastos que genera un gasto fijo llevan su periodo (${generados.n} generados)`);
+  const gf = (await q(`insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, activo, fecha_inicio)
+    values ('Gimnasio', 120, $1, 5, false, '2026-09-01') returning id`, [cat]))[0].id;
+  const mov = (await q(`insert into movimientos (tipo, descripcion, monto, fecha, categoria_id, moneda_codigo, estado, fecha_pago, gasto_fijo_id, periodo)
+    values ('gasto', 'Gimnasio', 120, '2026-09-05', $1, 'PEN', 'pagado', '2026-09-05', $2, '2026-09') returning id`, [cat, gf]))[0].id;
+  await q(`delete from gastos_fijos where id = $1`, [gf]);
+  const queda = (await q(`select gasto_fijo_id, periodo, monto::text from movimientos where id = $1`, [mov]))[0];
+  ok(queda?.gasto_fijo_id === null && queda.periodo === "2026-09" && queda.monto === "120.00",
+    "al eliminar un gasto fijo, el gasto que ya generó se conserva con su periodo y su monto");
+  await q(`delete from movimientos where id = $1`, [mov]);
+  const compra = (await q(`select count(m.id)::int n, max(m.monto)::text monto, max(c.monto_total)::text total, max(c.numero_cuotas)::int cuotas
+    from compras_cuotas c join movimientos m on m.id = c.movimiento_id where c.id = $1`, [compraId]))[0];
+  ok(compra.n === 1 && compra.monto === "1200.00" && compra.total === "1200.00" && compra.cuotas === 3,
+    "una compra en 3 cuotas es un solo movimiento por su total");
+});
+
 // Aislamiento: U2 no ve ni modifica datos de U1; su RPC no toca a U1
 await como(U2, async () => {
   ok((await q(`select count(*)::int n from movimientos`))[0].n === 0, "U2 no ve movimientos de U1");
@@ -354,6 +375,85 @@ await como(U2, async () => {
   ok((await q("select * from consultar_presupuestos($1)", [mesPresupuesto])).length === 0, "otra cuenta no ve presupuestos ajenos");
   ok((await q("update presupuestos set limite=1 where categoria_id=$1 returning categoria_id", [categoriaPresupuesto])).length === 0, "otra cuenta no puede editar presupuestos ajenos");
 });
+
+// Resumen de cualquier periodo (resumen_periodo): saldo anterior, saldo de hoy, ingresos, gastos, gastos fijos y
+// las sumas por categoría, por método de pago y por mes, con el conjunto fijo del plan de pruebas del resumen (14
+// movimientos de octubre a diciembre de 2026). Cada movimiento cuenta por su fecha, en cualquier estado y solo en la
+// moneda de la cuenta; un gasto es fijo si tiene periodo, aunque ya no tenga su gasto fijo.
+const U5 = "55555555-5555-5555-5555-555555555555";
+const U6 = "66666666-6666-6666-6666-666666666666";
+await q("insert into auth.users (id) values ($1), ($2)", [U5, U6]);
+const resumenDe = (uid, desde, hasta, hoy = "2026-11-26") => como(uid, async () => (await q("select resumen_periodo($1, $2, $3) r", [desde, hasta, hoy]))[0].r);
+const cts = (n) => Math.round(Number(n) * 100);
+const cuadra = (r, [anterior, ingresos, gastos, fijos]) =>
+  cts(r.saldo_anterior) === cts(anterior) && cts(r.ingresos) === cts(ingresos) && cts(r.gastos) === cts(gastos) && cts(r.gastos_fijos) === cts(fijos);
+const sumas = (r) => `anterior ${r.saldo_anterior}, ingresos ${r.ingresos}, gastos ${r.gastos}, fijos ${r.gastos_fijos}`;
+const nombrePorId = await como(U5, async () => {
+  const id = async (tabla, nombre) => (await q(`select id from ${tabla} where nombre = $1`, [nombre]))[0].id;
+  const conjunto = [
+    ["2026-10-01", "gasto", "Vivienda", "Tarjeta de débito", "pagado", 900, "2026-10"],
+    ["2026-10-15", "gasto", "Entretenimiento", null, "auto", 44.9, "2026-10"],
+    ["2026-10-05", "gasto", "Alimentación", "Efectivo", "pagado", 120.5, null],
+    ["2026-10-20", "gasto", "Transporte", "Yape / Plin", "pagado", 35, null],
+    ["2026-10-31", "gasto", "Salud", "Tarjeta de débito", "pagado", 80, null],
+    ["2026-10-30", "ingreso", "Sueldo", null, "pagado", 3500, null],
+    ["2026-11-01", "gasto", "Vivienda", "Tarjeta de débito", "pendiente", 900, "2026-11"],
+    ["2026-11-15", "gasto", "Entretenimiento", null, "auto", 44.9, "2026-11"],
+    ["2026-11-10", "ingreso", "Otros ingresos", "Efectivo", "pagado", 250, null],
+    ["2026-11-01", "gasto", "Alimentación", "Efectivo", "pagado", 45.1, null],
+    ["2026-11-12", "gasto", "Alimentación", "Tarjeta de débito", "pagado", 210.2, null],
+    ["2026-11-18", "gasto", "Transporte", "Yape / Plin", "pagado", 60, null],
+    ["2026-11-30", "gasto", "Educación", "Yape / Plin", "pendiente", 140, null],
+    ["2026-12-01", "gasto", "Alimentación", "Efectivo", "pagado", 99.99, null],
+  ];
+  for (const [fecha, tipo, categoria, metodo, estado, monto, periodo] of conjunto) {
+    await q(
+      `insert into movimientos (tipo, descripcion, monto, fecha, categoria_id, metodo_pago_id, moneda_codigo, estado, fecha_vencimiento, periodo)
+       values ($1, 'resumen', $2, $3, $4, $5, 'PEN', $6, $7, $8)`,
+      [tipo, monto, fecha, await id("categorias", categoria), metodo ? await id("metodos_pago", metodo) : null, estado, estado === "pendiente" ? fecha : null, periodo],
+    );
+  }
+  await q(`insert into movimientos (tipo, descripcion, monto, fecha, categoria_id, moneda_codigo, estado) values ('gasto', 'en dólares', 77, '2026-11-05', $1, 'USD', 'pagado')`, [await id("categorias", "Salud")]);
+  return Object.fromEntries([...(await q("select id, nombre from categorias")), ...(await q("select id, nombre from metodos_pago"))].map((f) => [f.id, f.nombre]));
+});
+const nombrados = (lista) => lista.map((g) => [nombrePorId[g.id] ?? "sin método", cts(g.total) / 100]).sort((a, b) => b[1] - a[1]);
+
+const nov = await resumenDe(U5, "2026-11-01", "2026-11-30");
+ok(cuadra(nov, [2319.6, 250, 1400.2, 944.9]) && cts(nov.saldo_hoy) === 130940 && nov.en_otra_moneda === 1,
+  `resumen de noviembre: ${sumas(nov)}, saldo de hoy ${nov.saldo_hoy} y 1 movimiento en otra moneda aparte`);
+ok(JSON.stringify(nombrados(nov.por_categoria)) === JSON.stringify([["Vivienda", 900], ["Alimentación", 255.3], ["Educación", 140], ["Transporte", 60], ["Entretenimiento", 44.9]]) &&
+  JSON.stringify(nombrados(nov.por_metodo)) === JSON.stringify([["Tarjeta de débito", 1110.2], ["Yape / Plin", 200], ["Efectivo", 45.1], ["sin método", 44.9]]),
+  "el resumen de noviembre suma los gastos por categoría y por método, y los que no tienen método van aparte");
+const oct = await resumenDe(U5, "2026-10-01", "2026-10-31");
+const dic = await resumenDe(U5, "2026-12-01", "2026-12-31");
+const cierre = (r) => cts(r.saldo_anterior) + cts(r.ingresos) - cts(r.gastos);
+ok(cuadra(oct, [0, 3500, 1180.4, 944.9]) && cuadra(dic, [1169.4, 0, 99.99, 0]) && cierre(oct) === cts(nov.saldo_anterior) && cierre(nov) === cts(dic.saldo_anterior),
+  `el saldo al cierre de un mes es el saldo anterior del siguiente (octubre ${sumas(oct)}; diciembre ${sumas(dic)})`);
+const anio = await resumenDe(U5, "2026-01-01", "2026-12-31");
+ok(cuadra(anio, [0, 3750, 2680.59, 1889.8]) &&
+  JSON.stringify(anio.por_mes.map((m) => [m.mes, cts(m.ingresos), cts(m.gastos)])) === JSON.stringify([["2026-10", 350000, 118040], ["2026-11", 25000, 140020], ["2026-12", 0, 9999]]),
+  `el resumen del año suma sus meses y los entrega mes a mes (${sumas(anio)})`);
+const rango = await resumenDe(U5, "2026-10-15", "2026-11-18");
+const masCorto = await resumenDe(U5, "2026-10-16", "2026-11-17");
+ok(cuadra(rango, [-1020.5, 3750, 1420.1, 989.8]) && cuadra(masCorto, [-1065.4, 3750, 1315.2, 944.9]),
+  `un rango incluye sus dos días: del 15/10 al 18/11, ${sumas(rango)}; del 16/10 al 17/11, ${sumas(masCorto)}`);
+const todo = await resumenDe(U5, null, null);
+ok(cuadra(todo, [0, 3750, 2680.59, 1889.8]) && todo.primera_fecha === "2026-10-01" && todo.ultima_fecha === "2026-12-01",
+  `sin límites suma todo el historial, del ${todo.primera_fecha} al ${todo.ultima_fecha} (${sumas(todo)})`);
+const hoyes = [];
+for (const hoy of ["2026-11-26", "2026-11-30", "2026-12-01"]) hoyes.push(cts((await resumenDe(U5, "2026-10-01", "2026-10-31", hoy)).saldo_hoy));
+ok(JSON.stringify(hoyes) === JSON.stringify([130940, 116940, 106941]) && [oct, anio, todo].every((r) => cts(r.saldo_hoy) === 130940),
+  `el saldo de hoy cuenta los movimientos con fecha hasta hoy y no depende del periodo (${hoyes.map((c) => c / 100).join(", ")})`);
+const vacio = await resumenDe(U6, "2026-11-01", "2026-11-30");
+ok(cuadra(vacio, [0, 0, 0, 0]) && cts(vacio.saldo_hoy) === 0 && vacio.por_categoria.length === 0 && vacio.por_mes.length === 0 && vacio.primera_fecha === null,
+  "una cuenta sin movimientos tiene todo en cero y no ve los movimientos de otra");
+const conCuotas = await resumenDe(U4, "2026-11-01", "2026-11-30");
+ok(cts(conCuotas.gastos) === 130000 && cts(conCuotas.ingresos) === 20000 && conCuotas.en_otra_moneda === 1 && cts((await resumenDe(U4, "2026-12-01", "2026-12-31")).gastos) === 5000,
+  `una compra en 3 cuotas cuenta una vez, por su total, en el mes de la compra (noviembre: gastos ${conCuotas.gastos})`);
+const anonResumen = await falla(async () => { await db.exec("set role anon"); try { await q("select resumen_periodo(null, null, '2026-11-26')"); } finally { await db.exec("reset role"); } });
+const definicion = (await q("select prosecdef, provolatile from pg_proc where proname = 'resumen_periodo'"))[0];
+ok(anonResumen === "42501" && definicion.prosecdef === false && definicion.provolatile === "s",
+  `sin sesión no se puede pedir el resumen (${anonResumen}) y la función respeta los permisos de quien la llama`);
 
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

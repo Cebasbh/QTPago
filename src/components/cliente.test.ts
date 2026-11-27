@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FlechaFila } from "./cliente";
+import { BarraCarga, FlechaFila } from "./cliente";
 
 // La flecha de las filas de Ajustes avisa de que la pantalla de destino está cargando.
 // El estado de la navegación se simula: en reposo o con la pantalla de destino todavía en camino.
@@ -36,5 +36,23 @@ describe("Flecha de las filas que llevan a otra pantalla", () => {
       expect(clases(html)).toEqual(expect.arrayContaining(["size-5", "shrink-0"]));
       expect(html).toMatch(/<svg\b[^>]*aria-hidden="true"/);
     }
+  });
+});
+
+describe("Aviso de carga de los enlaces que cambian lo que se ve sin salir de la pantalla", () => {
+  const pintarBarra = () => renderToStaticMarkup(createElement(BarraCarga));
+
+  it("en reposo no pinta nada: el enlace conserva solo su texto", () => {
+    expect(pintarBarra()).toBe("");
+  });
+
+  it("mientras llega lo pedido late una barra al pie, fuera del flujo (no mueve nada), que no se lee en voz alta ni recibe toques", () => {
+    enlace.pending = true;
+    const html = pintarBarra();
+    expect(html).toMatch(/^<span\b[^>]*><\/span>$/);
+    expect(html).toContain('data-cargando="true"');
+    expect(html).toContain('aria-hidden="true"');
+    const clasesBarra = html.match(/class="([^"]*)"/)?.[1].split(" ") ?? [];
+    expect(clasesBarra).toEqual(expect.arrayContaining(["absolute", "pointer-events-none", "animate-pulse"]));
   });
 });

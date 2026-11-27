@@ -4,10 +4,13 @@ import Link, { useLinkStatus } from "next/link";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { nombrePeriodo, sumarPeriodo, type Periodo } from "@/lib/fechas";
 
-/** Flecha que muestra un spinner mientras su navegación está en curso. */
-function Flecha({ direccion }: { direccion: "anterior" | "siguiente" }) {
+/**
+ * Flecha que muestra un spinner mientras su navegación está en curso. Con `data-cargando`, la pantalla que lo pida
+ * atenúa su contenido mientras tanto (globals.css).
+ */
+export function Flecha({ direccion }: { direccion: "anterior" | "siguiente" }) {
   const { pending } = useLinkStatus();
-  if (pending) return <Loader2 className="size-5 animate-spin" aria-hidden />;
+  if (pending) return <Loader2 data-cargando className="size-5 animate-spin" aria-hidden />;
   return direccion === "anterior" ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />;
 }
 
@@ -31,7 +34,9 @@ export function SelectorPeriodo({
     );
     return `${ruta}?${qs.toString()}`;
   };
-  const boton = "rounded-full p-2 text-tenue hover:bg-superficie-2";
+  // Área táctil de 44 × 44 px; los márgenes negativos dejan la barra con el mismo alto que con el área de 36 px, y
+  // shrink-0 evita que una fila estrecha en el celular las achique.
+  const boton = "-my-1 flex size-11 shrink-0 items-center justify-center rounded-full text-tenue hover:bg-superficie-2";
   return (
     <div className="mb-4 flex items-center justify-between rounded-2xl bg-superficie px-2 py-1.5 shadow-none ring-1 ring-borde">
       <Link href={href(sumarPeriodo(periodo, -1))} prefetch scroll={false} aria-label="Mes anterior" className={boton}>
