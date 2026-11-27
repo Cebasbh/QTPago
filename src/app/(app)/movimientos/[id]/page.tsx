@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Trash2 } from "lucide-react";
-import { BotonEnviar } from "@/components/cliente";
-import { Encabezado, Tarjeta } from "@/components/ui";
+import { ChevronRight, CreditCard, Repeat } from "lucide-react";
+import { Alerta, Encabezado, InsigniaEstado, Seccion } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMetodos, obtenerMonedas, obtenerPerfil, obtenerTarjetas } from "@/lib/datos";
-import { hoyLima, periodoDe } from "@/lib/fechas";
+import { hoyLima, nombrePeriodo, periodoDe, type Periodo } from "@/lib/fechas";
 import { buscarMoneda } from "@/lib/formato";
 import { requerirUsuario } from "@/lib/supabase/server";
-import type { Movimiento } from "@/lib/tipos";
+import { estadoEfectivo, type Movimiento } from "@/lib/tipos";
 import { esUuid } from "@/lib/validacion";
-import { eliminarMovimiento } from "../acciones";
 import { FormMovimiento } from "../form-movimiento";
+import { FormEliminarMovimiento } from "../formularios-estado";
 
 export const metadata: Metadata = { title: "Editar movimiento" };
 
@@ -32,44 +31,52 @@ export default async function PaginaEditarMovimiento({ params }: { params: Promi
   const movimiento = num(resto as Movimiento, ["monto"]);
   const compra = Array.isArray(cc) ? cc[0] : cc;
 
+  const hoy = hoyLima();
+  const estado = estadoEfectivo(movimiento, hoy);
+
   return (
     <div className="mx-auto w-full max-w-2xl">
-      <Encabezado titulo={movimiento.tipo === "gasto" ? "Editar gasto" : "Editar ingreso"} volver={`/movimientos?p=${periodoDe(movimiento.fecha)}`} />
-      {compra && (
-        <Link
-          href={`/tarjetas/compras/${compra.id}`}
-          className="mb-3 block rounded-xl border border-marca-100 bg-marca-50 px-3 py-2 text-sm font-medium text-marca-600 hover:bg-marca-100/60"
-        >
-          Compra en {compra.numero_cuotas} cuota{compra.numero_cuotas > 1 ? "s" : ""} · Ver cronograma y prepago →
-        </Link>
-      )}
-      {movimiento.gasto_fijo_id && (
-        <p className="mb-3 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-400">
-          Generado automáticamente por un gasto fijo ({movimiento.periodo}). Los cambios aplican solo a este mes.
-        </p>
-      )}
-      <Tarjeta className="mb-4">
-        <FormMovimiento
-          movimiento={movimiento}
-          esCompraCuotas={!!compra}
-          categorias={categorias}
-          metodos={metodos}
-          tarjetas={tarjetas}
-          moneda={buscarMoneda(monedas, perfil.moneda_codigo)}
-          hoy={hoyLima()}
-        />
-      </Tarjeta>
-      <form action={eliminarMovimiento}>
-        <input type="hidden" name="id" value={movimiento.id} />
-        <BotonEnviar
-          variante="peligro"
-          className="w-full"
-          pendiente="Eliminando…"
-          confirmar={compra ? "Se eliminará la compra y todas sus cuotas. ¿Continuar?" : "¿Eliminar este movimiento?"}
-        >
-          <Trash2 className="size-4" /> Eliminar
-        </BotonEnviar>
-      </form>
+      <Encabezado
+        titulo={movimiento.tipo === "gasto" ? "Editar gasto" : "Editar ingreso"}
+        volver={`/movimientos?p=${periodoDe(movimiento.fecha)}`}
+        accion={movimiento.tipo === "gasto" && estado !== "pagado" ? <InsigniaEstado estado={estado} /> : undefined}
+      />
+      <div className="entrada space-y-4">
+        {compra && (
+          <Link
+            href={`/tarjetas/compras/${compra.id}`}
+            className="flex min-h-12 items-center gap-3 rounded-2xl border border-marca-100 bg-marca-50 px-4 py-3 text-sm font-medium text-marca-600 transition-colors hover:bg-marca-100/60"
+          >
+            <CreditCard className="size-4 shrink-0" aria-hidden />
+            <span className="flex-1">
+              Compra en {compra.numero_cuotas} cuota{compra.numero_cuotas > 1 ? "s" : ""} · Ver cronograma y prepago
+            </span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden />
+          </Link>
+        )}
+        {movimiento.gasto_fijo_id && (
+          <Alerta tipo="info">
+            <span className="inline-flex items-center gap-1.5">
+              <Repeat className="size-3.5" aria-hidden /> Lo generó un gasto fijo ({movimiento.periodo ? nombrePeriodo(movimiento.periodo.slice(0, 7) as Periodo) : "este mes"}).
+            </span>{" "}
+            Los cambios aplican solo a este mes.
+          </Alerta>
+        )}
+        <Seccion titulo="Datos del movimiento" descripcion="Al guardar, los totales del resumen, los pagos y los presupuestos se actualizan.">
+          <FormMovimiento
+            movimiento={movimiento}
+            esCompraCuotas={!!compra}
+            categorias={categorias}
+            metodos={metodos}
+            tarjetas={tarjetas}
+            moneda={buscarMoneda(monedas, perfil.moneda_codigo)}
+            hoy={hoy}
+          />
+        </Seccion>
+        <Seccion titulo="Eliminar" peligro descripcion={compra ? "Borra la compra, sus cuotas y sus prepagos." : "Borra el movimiento de tu historial."}>
+          <FormEliminarMovimiento id={movimiento.id} esCompra={!!compra} />
+        </Seccion>
+      </div>
     </div>
   );
 }

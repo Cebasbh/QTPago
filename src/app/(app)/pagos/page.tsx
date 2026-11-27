@@ -7,7 +7,7 @@ import { Encabezado, InsigniaEstado, Tarjeta, Vacio, cx } from "@/components/ui"
 import { esPeriodoValido, fechaCorta, hoyLima, nombrePeriodo, periodoDe } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
 import { DIAS_PROXIMO, obtenerPanelPagos, type ItemPago } from "@/lib/pagos";
-import { cambiarEstadoPago } from "../movimientos/acciones";
+import { FormEstadoPago } from "../movimientos/formularios-estado";
 import { pagarTarjeta } from "../tarjetas/acciones";
 
 export const metadata: Metadata = { title: "Pagos" };
@@ -49,23 +49,16 @@ function Fila({ item }: { item: ItemPago }) {
           item.automatico ? (
             <InsigniaEstado estado="auto" />
           ) : item.origen === "movimiento" && item.vencimiento ? (
-            <form action={cambiarEstadoPago}>
-              <input type="hidden" name="id" value={item.id} />
-              <input type="hidden" name="accion" value="deshacer" />
-              <BotonEnviar variante="fantasma" className="px-1.5 py-0.5 text-xs" pendiente="…">
-                Deshacer
-              </BotonEnviar>
-            </form>
+            <FormEstadoPago id={item.id} deshacer variante="fantasma" className="px-1.5 py-0.5 text-xs">
+              Deshacer
+            </FormEstadoPago>
           ) : (
             <InsigniaEstado estado="pagado" />
           )
         ) : item.origen === "movimiento" ? (
-          <form action={cambiarEstadoPago}>
-            <input type="hidden" name="id" value={item.id} />
-            <BotonEnviar variante="secundario" className="px-2.5 py-1 text-xs" pendiente="…">
-              Registrar pago
-            </BotonEnviar>
-          </form>
+          <FormEstadoPago id={item.id} className="px-2.5 py-1 text-xs">
+            Registrar pago
+          </FormEstadoPago>
         ) : (
           <form action={pagarTarjeta}>
             <input type="hidden" name="tarjeta_id" value={item.id} />
