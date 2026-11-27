@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { ChevronRight, CreditCard, Home, ListOrdered, Loader2, PieChart, Repeat, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bell, ChevronRight, CreditCard, Home, ListOrdered, Loader2, PieChart, Repeat, Settings, Users, Wallet, type LucideIcon } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { claseBoton, cx, type VarianteBoton } from "./ui";
 
@@ -84,6 +84,7 @@ const LATERAL: { titulo?: string; items: { href: string; etiqueta: string; Icono
     items: [
       { href: "/", etiqueta: "Resumen", Icono: Home },
       { href: "/pagos", etiqueta: "Pagos", Icono: Wallet },
+      { href: "/recordatorios", etiqueta: "Recordatorios", Icono: Bell },
       { href: "/hogar", etiqueta: "Hogar", Icono: Users },
     ],
   },

@@ -16,7 +16,7 @@ export async function aplicarPrepago(_: EstadoAccion, fd: FormData): Promise<Est
     const compraId = uuid(fd, "compra_id", { etiqueta: "la compra" })!;
     const importe = monto(fd, "monto", "El monto del prepago");
 
-    const [{ data: compra }, { data: cuotas, error }] = await Promise.all([
+    const [{ data: compra, error: errorCompra }, { data: cuotas, error }] = await Promise.all([
       supabase.from("compras_cuotas").select("id, tea_pct, estado").eq("id", compraId).single(),
       supabase
         .from("cuotas")
@@ -25,6 +25,7 @@ export async function aplicarPrepago(_: EstadoAccion, fd: FormData): Promise<Est
         .eq("estado", "pendiente")
         .order("numero"),
     ]);
+    if (errorCompra) throw errorCompra;
     if (error) throw error;
     if (!compra || compra.estado !== "activa" || !cuotas?.length) {
       throw new ErrorValidacion("Esta compra no tiene cuotas pendientes.");

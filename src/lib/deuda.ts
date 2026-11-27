@@ -33,7 +33,8 @@ export async function obtenerCuotas(filtro: {
     .from("cuotas")
     .select("id, compra_id, numero, fecha_vencimiento, capital, interes, monto, estado, fecha_pago, compras_cuotas!inner(tarjeta_id, descripcion, numero_cuotas)")
     .order("fecha_vencimiento")
-    .order("numero");
+    .order("numero")
+    .order("id");
   if (filtro.estado) q = q.eq("estado", filtro.estado);
   if (filtro.tarjetaId) q = q.eq("compras_cuotas.tarjeta_id", filtro.tarjetaId);
   if (filtro.desde) {
@@ -44,9 +45,15 @@ export async function obtenerCuotas(filtro: {
   if (filtro.hasta) q = q.lte("fecha_vencimiento", filtro.hasta);
   if (filtro.pagoDesde) q = q.gte("fecha_pago", filtro.pagoDesde);
   if (filtro.pagoHasta) q = q.lte("fecha_pago", filtro.pagoHasta);
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []).map((c) => {
+  const filas = [];
+  const tamano = 500;
+  for (let desde = 0; ; desde += tamano) {
+    const { data, error } = await q.range(desde, desde + tamano - 1);
+    if (error) throw error;
+    filas.push(...(data ?? []));
+    if ((data?.length ?? 0) < tamano) break;
+  }
+  return filas.map((c) => {
     const cc = c.compras_cuotas as unknown as { tarjeta_id: string; descripcion: string; numero_cuotas: number };
     return {
       id: c.id,
