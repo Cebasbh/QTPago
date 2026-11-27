@@ -4,6 +4,7 @@ import { useActionState, useMemo, useState } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo, cx } from "@/components/ui";
 import { fechaCorta, primeraFechaPago, type FechaISO } from "@/lib/fechas";
+import { CampoFecha } from "../campo-fecha";
 import { diferenciaConBanco, ErrorCronograma, generarCronograma, resumirCronograma } from "@/lib/finanzas";
 import { dinero, porcentaje } from "@/lib/formato";
 import type { Categoria, MetodoPago, Moneda, Movimiento, Tarjeta, TipoMovimiento } from "@/lib/tipos";
@@ -29,6 +30,7 @@ export function FormMovimiento(p: Props) {
   const [fechaMov, setFechaMov] = useState<FechaISO>(p.movimiento?.fecha ?? p.hoy);
   const [metodoId, setMetodoId] = useState(p.movimiento?.metodo_pago_id ?? "");
   const [estadoPago, setEstadoPago] = useState<string>(p.movimiento?.estado ?? "pagado");
+  const [vencimiento, setVencimiento] = useState<FechaISO | null>(p.movimiento?.fecha_vencimiento ?? null);
   const [cuotasTxt, setCuotasTxt] = useState("1");
   const [teaTxt, setTeaTxt] = useState<string | null>(null);
   const [cuotaBancoTxt, setCuotaBancoTxt] = useState("");
@@ -80,7 +82,9 @@ export function FormMovimiento(p: Props) {
               type="button"
               role="radio"
               aria-checked={tipo === t}
-              onClick={() => setTipo(t)}
+              onClick={() => {
+                setTipo(t);
+              }}
               className={cx(
                 "rounded-lg py-2 text-sm font-semibold",
                 tipo === t ? (t === "gasto" ? "bg-superficie text-red-400 shadow-none" : "bg-superficie text-emerald-400 shadow-none") : "text-tenue",
@@ -118,12 +122,17 @@ export function FormMovimiento(p: Props) {
         />
       </Campo>
 
-      <Campo etiqueta="Fecha" htmlFor="fecha">
-        <input id="fecha" name="fecha" type="date" required disabled={soloLectura} value={fechaMov} onChange={(e) => setFechaMov(e.target.value)} className="campo" />
-      </Campo>
+      <CampoFecha name="fecha" etiqueta="Fecha" valor={fechaMov} alCambiar={setFechaMov} hoy={p.hoy} required disabled={soloLectura} />
 
       <Campo etiqueta="Categoría" htmlFor="categoria_id">
-        <select key={tipo} id="categoria_id" name="categoria_id" required defaultValue={p.movimiento?.categoria_id ?? ""} className="campo">
+        <select
+          key={tipo}
+          id="categoria_id"
+          name="categoria_id"
+          required
+          defaultValue={p.movimiento?.tipo === tipo ? p.movimiento.categoria_id : ""}
+          className="campo lista-desplegable"
+        >
           <option value="" disabled>
             Selecciona…
           </option>
@@ -143,7 +152,7 @@ export function FormMovimiento(p: Props) {
           disabled={soloLectura}
           value={metodoId}
           onChange={(e) => setMetodoId(e.target.value)}
-          className="campo"
+          className="campo lista-desplegable"
         >
           <option value="">{tipo === "gasto" ? "Selecciona…" : "Sin especificar"}</option>
           {metodosVisibles
@@ -273,21 +282,20 @@ export function FormMovimiento(p: Props) {
               ))}
             </div>
           </fieldset>
-          {(estadoPago === "pendiente" || p.movimiento?.fecha_vencimiento) && (
-            <Campo etiqueta="Fecha de vencimiento" htmlFor="fecha_vencimiento">
-              <input
-                id="fecha_vencimiento"
-                name="fecha_vencimiento"
-                type="date"
-                required={estadoPago === "pendiente"}
-                defaultValue={p.movimiento?.fecha_vencimiento ?? fechaMov}
-                className="campo"
-              />
-            </Campo>
+          {(estadoPago === "pendiente" || vencimiento) && (
+            <CampoFecha
+              name="fecha_vencimiento"
+              etiqueta="Fecha de vencimiento"
+              valor={vencimiento ?? fechaMov}
+              alCambiar={setVencimiento}
+              hoy={p.hoy}
+              required={estadoPago === "pendiente"}
+            />
           )}
-          {editando && estadoPago !== "pendiente" && p.movimiento?.fecha_pago && (
-            <input type="hidden" name="fecha_pago" value={p.movimiento.fecha_pago} />
+          {estadoPago === "pendiente" && (vencimiento ?? fechaMov) < p.hoy && (
+            <Alerta>Este pago está vencido desde el {fechaCorta(vencimiento ?? fechaMov)}. Márcalo como pagado cuando lo pagues.</Alerta>
           )}
+          {(vencimiento ?? fechaMov) < fechaMov && <Alerta>El vencimiento no puede ser anterior a la fecha del gasto.</Alerta>}
         </div>
       )}
 
