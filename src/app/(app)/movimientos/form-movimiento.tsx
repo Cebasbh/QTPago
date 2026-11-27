@@ -3,7 +3,8 @@
 import { useActionState, useMemo, useState } from "react";
 import { BotonEnviar } from "@/components/cliente";
 import { Alerta, Campo, cx } from "@/components/ui";
-import { fechaCorta, primeraFechaPago, type FechaISO } from "@/lib/fechas";
+import { alertaAlGastar, type DatosPresupuesto } from "@/lib/alertas-presupuesto";
+import { fechaCorta, periodoDe, primeraFechaPago, type FechaISO, type Periodo } from "@/lib/fechas";
 import { CampoFecha } from "../campo-fecha";
 import { diferenciaConBanco, ErrorCronograma, generarCronograma, resumirCronograma } from "@/lib/finanzas";
 import { dinero, porcentaje } from "@/lib/formato";
@@ -20,6 +21,8 @@ interface Props {
   movimiento?: Movimiento;
   /** Si el movimiento es una compra en cuotas, la edición se limita. */
   esCompraCuotas?: boolean;
+  /** RF17: presupuestos de un mes, para avisar antes de guardar un gasto de ese mes que lo acerca o lo pasa. */
+  presupuestos?: { periodo: Periodo; lista: DatosPresupuesto[] };
 }
 
 export function FormMovimiento(p: Props) {
@@ -31,6 +34,7 @@ export function FormMovimiento(p: Props) {
   const [metodoId, setMetodoId] = useState(p.movimiento?.metodo_pago_id ?? "");
   const [estadoPago, setEstadoPago] = useState<string>(p.movimiento?.estado ?? "pagado");
   const [vencimiento, setVencimiento] = useState<FechaISO | null>(p.movimiento?.fecha_vencimiento ?? null);
+  const [categoriaId, setCategoriaId] = useState(p.movimiento?.categoria_id ?? "");
   const [cuotasTxt, setCuotasTxt] = useState("1");
   const [teaTxt, setTeaTxt] = useState<string | null>(null);
   const [cuotaBancoTxt, setCuotaBancoTxt] = useState("");
@@ -67,6 +71,16 @@ export function FormMovimiento(p: Props) {
   const categorias = p.categorias.filter((c) => c.tipo === tipo && (c.activo || c.id === p.movimiento?.categoria_id));
   const soloLectura = editando && p.esCompraCuotas;
   const cuotaBanco = Number(cuotaBancoTxt);
+  const alertaPresupuesto = useMemo(() => {
+    const pr = p.presupuestos;
+    if (tipo !== "gasto" || soloLectura || !pr || periodoDe(fechaMov) !== pr.periodo) return null;
+    const presupuesto = pr.lista.find((x) => x.categoria_id === categoriaId);
+    if (!presupuesto) return null;
+    // Al editar, lo que ya sumaba este gasto en su categoría y mes no se cuenta dos veces.
+    const m = p.movimiento;
+    const yaContado = m && m.categoria_id === categoriaId && periodoDe(m.fecha) === pr.periodo ? m.monto : 0;
+    return alertaAlGastar({ ...presupuesto, gastado: presupuesto.gastado - yaContado }, Number(montoTxt));
+  }, [p.presupuestos, p.movimiento, tipo, soloLectura, fechaMov, categoriaId, montoTxt]);
 
   return (
     <form action={accion} className="space-y-4">
@@ -84,6 +98,8 @@ export function FormMovimiento(p: Props) {
               aria-checked={tipo === t}
               onClick={() => {
                 setTipo(t);
+                // La lista de categorías cambia con el tipo y vuelve a «Selecciona…».
+                setCategoriaId("");
               }}
               className={cx(
                 "rounded-lg py-2 text-sm font-semibold",
@@ -131,6 +147,7 @@ export function FormMovimiento(p: Props) {
           name="categoria_id"
           required
           defaultValue={p.movimiento?.tipo === tipo ? p.movimiento.categoria_id : ""}
+          onChange={(e) => setCategoriaId(e.target.value)}
           className="campo lista-desplegable"
         >
           <option value="" disabled>
@@ -164,6 +181,22 @@ export function FormMovimiento(p: Props) {
             ))}
         </select>
       </Campo>
+
+      {alertaPresupuesto && (
+        <div aria-live="polite">
+          {alertaPresupuesto.nivel === "superado" ? (
+            <Alerta>
+              Con este gasto superas el presupuesto de la categoría por {dinero(-alertaPresupuesto.disponible, p.moneda.codigo)} (
+              {porcentaje(alertaPresupuesto.porcentaje, 0)} de {dinero(alertaPresupuesto.limite, p.moneda.codigo)}).
+            </Alerta>
+          ) : (
+            <p className="alerta flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-3 text-sm leading-snug text-amber-200">
+              Con este gasto llegas al {porcentaje(alertaPresupuesto.porcentaje, 0)} del presupuesto de la categoría: quedarían{" "}
+              {dinero(alertaPresupuesto.disponible, p.moneda.codigo)} de {dinero(alertaPresupuesto.limite, p.moneda.codigo)}.
+            </p>
+          )}
+        </div>
+      )}
 
       {esCredito && tarjeta && (
         <fieldset className="space-y-3 rounded-2xl border border-marca-100 bg-marca-50/60 p-3">

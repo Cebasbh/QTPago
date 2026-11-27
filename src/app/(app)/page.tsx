@@ -7,11 +7,14 @@ import { num, obtenerCategorias, obtenerMetodos, obtenerPerfil } from "@/lib/dat
 import { deudaPorTarjeta, obtenerCuotas } from "@/lib/deuda";
 import { fechaCorta, hoyLima, periodoDe, sumarDias, type FechaISO } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
+import { alertasPresupuesto } from "@/lib/alertas-presupuesto";
 import { obtenerPanelPagos } from "@/lib/pagos";
 import { DIA_MINIMO, enlacesPeriodo, leerPeriodoResumen, type ParametrosResumen, type PeriodoResumen } from "@/lib/periodo-resumen";
+import { obtenerPresupuestos } from "@/lib/presupuestos";
 import { armarResumen, leerSumas, tablaDelPeriodo } from "@/lib/resumen-mensual";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { Movimiento } from "@/lib/tipos";
+import { AvisoPresupuestos } from "./aviso-presupuestos";
 import { ResumenGastos } from "./resumen-gastos";
 import { SelectorResumen } from "./selector-resumen";
 import { TablaPeriodo } from "./tabla-periodo";
@@ -65,7 +68,7 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
   // «Por pagar este mes» usa el mes elegido; en las vistas de año, rango y todo, el mes actual.
   const mesPanel = periodo.mes ?? periodoDe(hoy);
 
-  const [sumas, categorias, metodos, panel, cuotasPend, perfil, ultimos] = await Promise.all([
+  const [sumas, categorias, metodos, panel, cuotasPend, perfil, ultimos, presupuestos] = await Promise.all([
     sumasDelPeriodo(periodo, hoy),
     obtenerCategorias(),
     obtenerMetodos(),
@@ -73,6 +76,8 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
     obtenerCuotas({ estado: "pendiente" }),
     obtenerPerfil(),
     ultimosMovimientos(periodo),
+    // RF17: las alertas de presupuesto son del mismo mes que «Por pagar».
+    obtenerPresupuestos(mesPanel),
   ]);
 
   // Una sola moneda: los totales van en la de la cuenta, sin conversión.
@@ -118,6 +123,7 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
       {/* grid-cols-1 (minmax(0, 1fr)): una tarjeta con texto largo, como los últimos movimientos, ya no ensancha la columna
           más allá de la pantalla en el celular. «entrada»: al llegar, las tarjetas suben y aparecen una tras otra. */}
       <div className="entrada grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <AvisoPresupuestos alertas={alertasPresupuesto(presupuestos)} categorias={categorias} moneda={moneda} periodo={mesPanel} className="lg:col-span-3" />
         {/* Balance del periodo: la cifra principal de la pantalla y, debajo, de dónde sale (saldo anterior, ingresos,
             gastos y saldo al cierre) */}
         <Tarjeta className="lg:col-span-2">

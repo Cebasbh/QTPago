@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Encabezado, Seccion } from "@/components/ui";
 import { obtenerCategorias, obtenerMetodos, obtenerMonedas, obtenerPerfil, obtenerTarjetas } from "@/lib/datos";
-import { hoyLima } from "@/lib/fechas";
+import { hoyLima, periodoDe } from "@/lib/fechas";
+import { obtenerPresupuestos } from "@/lib/presupuestos";
 import { buscarMoneda } from "@/lib/formato";
 import { FormMovimiento } from "../form-movimiento";
 
@@ -10,12 +11,14 @@ export const metadata: Metadata = { title: "Nuevo movimiento" };
 
 export default async function PaginaNuevoMovimiento() {
   const hoy = hoyLima();
-  const [categorias, metodos, tarjetas, monedas, perfil] = await Promise.all([
+  const periodo = periodoDe(hoy);
+  const [categorias, metodos, tarjetas, monedas, perfil, presupuestos] = await Promise.all([
     obtenerCategorias(),
     obtenerMetodos(),
     obtenerTarjetas(),
     obtenerMonedas(),
     obtenerPerfil(),
+    obtenerPresupuestos(periodo),
   ]);
   return (
     <div className="mx-auto w-full max-w-2xl">
@@ -28,6 +31,7 @@ export default async function PaginaNuevoMovimiento() {
           tarjetas={tarjetas}
           moneda={buscarMoneda(monedas, perfil.moneda_codigo)}
           hoy={hoy}
+          presupuestos={{ periodo, lista: presupuestos }}
         />
       </Seccion>
       {tarjetas.length === 0 && (

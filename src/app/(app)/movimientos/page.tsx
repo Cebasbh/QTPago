@@ -4,9 +4,12 @@ import { CircleAlert, Plus } from "lucide-react";
 import { FilaMovimiento } from "@/components/fila-movimiento";
 import { SelectorPeriodo } from "@/components/selector-periodo";
 import { Encabezado, EnlaceBoton, Tarjeta, Vacio, cx } from "@/components/ui";
+import { AvisoPresupuestos } from "../aviso-presupuestos";
 import { num, obtenerCategorias, obtenerMetodos, obtenerPerfil } from "@/lib/datos";
 import { esPeriodoValido, fechaCorta, hoyLima, periodoDe, rangoPeriodo } from "@/lib/fechas";
+import { alertasPresupuesto } from "@/lib/alertas-presupuesto";
 import { dinero } from "@/lib/formato";
+import { esPeriodoPresupuesto, obtenerPresupuestos } from "@/lib/presupuestos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import { estadoEfectivo, type Movimiento } from "@/lib/tipos";
 
@@ -35,11 +38,12 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
     .order("creado_en", { ascending: false });
   if (filtro !== "todos") consulta = consulta.eq("tipo", filtro);
 
-  const [{ data, error }, categorias, metodos, perfil] = await Promise.all([
+  const [{ data, error }, categorias, metodos, perfil, presupuestos] = await Promise.all([
     consulta,
     obtenerCategorias(),
     obtenerMetodos(),
     obtenerPerfil(),
+    esPeriodoPresupuesto(periodo) ? obtenerPresupuestos(periodo) : [],
   ]);
   if (error) throw error;
 
@@ -105,6 +109,7 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
             </div>
           ))}
         </div>
+        <AvisoPresupuestos alertas={alertasPresupuesto(presupuestos)} categorias={categorias} moneda={perfil.moneda_codigo} periodo={periodo} />
         {vencidos > 0 && (
           <Link
             href={`/pagos?p=${periodo}`}

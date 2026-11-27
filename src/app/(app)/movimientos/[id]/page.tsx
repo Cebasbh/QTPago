@@ -6,6 +6,7 @@ import { Alerta, Encabezado, InsigniaEstado, Seccion } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMetodos, obtenerMonedas, obtenerPerfil, obtenerTarjetas } from "@/lib/datos";
 import { hoyLima, nombrePeriodo, periodoDe, type Periodo } from "@/lib/fechas";
 import { buscarMoneda } from "@/lib/formato";
+import { esPeriodoPresupuesto, obtenerPresupuestos } from "@/lib/presupuestos";
 import { requerirUsuario } from "@/lib/supabase/server";
 import { estadoEfectivo, type Movimiento } from "@/lib/tipos";
 import { esUuid } from "@/lib/validacion";
@@ -33,6 +34,9 @@ export default async function PaginaEditarMovimiento({ params }: { params: Promi
 
   const hoy = hoyLima();
   const estado = estadoEfectivo(movimiento, hoy);
+  // RF17: con los presupuestos del mes del gasto, el formulario avisa si el cambio lo acerca al límite o lo pasa.
+  const periodo = periodoDe(movimiento.fecha);
+  const presupuestos = movimiento.tipo === "gasto" && esPeriodoPresupuesto(periodo) ? await obtenerPresupuestos(periodo) : [];
 
   return (
     <div className="mx-auto w-full max-w-2xl">
@@ -71,6 +75,7 @@ export default async function PaginaEditarMovimiento({ params }: { params: Promi
             tarjetas={tarjetas}
             moneda={buscarMoneda(monedas, perfil.moneda_codigo)}
             hoy={hoy}
+            presupuestos={{ periodo, lista: presupuestos }}
           />
         </Seccion>
         <Seccion titulo="Eliminar" peligro descripcion={compra ? "Borra la compra, sus cuotas y sus prepagos." : "Borra el movimiento de tu historial."}>
