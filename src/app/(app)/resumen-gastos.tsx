@@ -3,13 +3,14 @@ import { dinero } from "@/lib/formato";
 import type { GrupoGasto } from "@/lib/resumen-mensual";
 
 /**
- * Tarjeta de un resumen de gastos del mes. Cada grupo muestra su nombre, su monto y su porcentaje escritos; la barra
- * y el color solo acompañan, así que la información no depende del color.
+ * Tarjeta de un resumen de gastos del periodo. Cada grupo muestra su nombre, su monto y su porcentaje escritos; la
+ * barra y el color solo acompañan, así que la información no depende del color.
  */
 export function ResumenGastos({
   titulo,
   grupos,
   moneda,
+  vacio = "Sin gastos registrados este mes.",
   dosColumnas = false,
   className,
   children,
@@ -17,6 +18,8 @@ export function ResumenGastos({
   titulo: string;
   grupos: GrupoGasto[];
   moneda: string;
+  /** Aviso cuando el periodo no tiene gastos. */
+  vacio?: string;
   dosColumnas?: boolean;
   className?: string;
   children?: React.ReactNode;
@@ -26,7 +29,7 @@ export function ResumenGastos({
     <Tarjeta className={className}>
       <TituloSeccion>{titulo}</TituloSeccion>
       {grupos.length === 0 ? (
-        <Vacio>Sin gastos registrados este mes.</Vacio>
+        <Vacio>{vacio}</Vacio>
       ) : (
         <ul className={cx("grid gap-x-8 gap-y-3", dosColumnas && "sm:grid-cols-2")}>
           {grupos.map((g) => (

@@ -7,13 +7,16 @@
 // cortó, la siguiente elimina antes la cuenta que quedó. Así no toca la cuenta de prueba que comparte el equipo.
 // 1. Siembra el conjunto fijo del plan de pruebas: los gastos fijos «Alquiler» y «Netflix» (los gastos de octubre y
 //    noviembre de 2026 los crea la propia generación mensual de la app) y diez movimientos de octubre a diciembre de
-//    2026, con días en el borde del mes. Compara cada resumen con los totales esperados.
-// 2. Registra, edita y elimina un movimiento con los formularios de la app y revisa que el resumen cambie.
+//    2026, con días en el borde del mes. Compara cada resumen con los totales esperados. Con el mismo conjunto revisa
+//    los saldos (anterior, al cierre y actual), las vistas de año, rango de fechas y todo el historial con su tabla mes
+//    a mes o año a año, las pestañas, el calendario de meses, el botón Hoy y los periodos inválidos.
+// 2. Registra, edita y elimina un movimiento con los formularios de la app y revisa que el resumen y los saldos cambien.
 // 3. Un gasto de setiembre con una categoría y un método de prueba que después se desactivan sigue saliendo con su
 //    nombre.
 // 4. Con una segunda cuenta temporal comprueba que una cuenta no ve ni suma los gastos de otra.
 // 5. Rendimiento: siembra 3 000 gastos entre julio de 2024 y junio de 2025 (300 en junio de 2025 y 1 200 en marzo de
-//    2025, más de las 1 000 filas que entrega una consulta de Supabase) y mide 10 cargas del mes con 300.
+//    2025, más de las 1 000 filas que entrega una consulta de Supabase) y mide 10 cargas del mes con 300, del año 2025,
+//    del rango del 01/07/2024 al 30/06/2025 y de todo el historial.
 // No imprime claves, tokens ni cookies.
 //
 // Requisitos, en .env.local o .env: NEXT_PUBLIC_SUPABASE_URL y NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY. DATABASE_URL es
@@ -158,6 +161,88 @@ const ESPERADO_TRAS_CAMBIOS = {
     tipo: [["Gastos fijos", 944.9, 88], ["Gastos variables", 124.9, 12]],
   },
 };
+// Saldo anterior y saldo al cierre de cada mes (anterior + ingresos − gastos), calculados aparte en céntimos. Se les
+// suma lo que la cuenta ya tenía antes de los meses de la prueba, que en una cuenta temporal es 0.
+const SALDOS = {
+  "2026-09": [0, 0],
+  "2026-10": [0, 2319.6],
+  "2026-11": [2319.6, 1169.4],
+  "2026-12": [1169.4, 1069.41],
+  "2027-01": [1069.41, 1069.41],
+};
+const SALDOS_TRAS_CAMBIOS = { "2026-10": [0, 2109.4], "2026-11": [2109.4, 1289.6], "2026-12": [1289.6, 1189.61] };
+// Año, rangos de fechas y todo el historial con el conjunto de prueba, calculados aparte en céntimos. Filas de la tabla:
+// [enlace, nombre, ingresos, gastos, saldo al cierre]; un monto en 0 se muestra como «—». Las vistas que suman todo lo
+// de la cuenta (soloSinPrevios) se revisan solo si la cuenta no tenía movimientos propios.
+const MOV_2026 = { "2026-10": [3500, 1180.4, 2319.6], "2026-11": [250, 1400.2, 1169.4], "2026-12": [0, 99.99, 1069.41] };
+const VISTAS = [
+  {
+    nombre: "el año 2026",
+    ruta: "/?p=2026",
+    balance: "Balance del año",
+    totales: { gastos: 2680.59, ingresos: 3750, balance: 1069.41 },
+    saldos: [0, 1069.41],
+    categoria: [["Vivienda", 1800, 67], ["Alimentación", 475.79, 18], ["Educación", 140, 5], ["Transporte", 95, 4], ["Entretenimiento", 89.8, 3], ["Salud", 80, 3]],
+    metodo: [["Tarjeta de débito", 2090.2, 78], ["Efectivo", 265.59, 10], ["Yape / Plin", 235, 9], ["Sin método de pago", 89.8, 3]],
+    tipo: [["Gastos fijos", 1889.8, 70], ["Gastos variables", 790.79, 30]],
+    tabla: "Mes a mes",
+    filas: MESES.map((m, i) => {
+      const p = `2026-${String(i + 1).padStart(2, "0")}`;
+      return [`/?p=${p}`, `${m[0].toUpperCase()}${m.slice(1)}`, ...(MOV_2026[p] ?? [0, 0, 0])];
+    }),
+  },
+  {
+    nombre: "el rango del 15/10/2026 al 18/11/2026",
+    ruta: "/?desde=2026-10-15&hasta=2026-11-18",
+    balance: "Balance del periodo",
+    totales: { gastos: 1420.1, ingresos: 3750, balance: 2329.9 },
+    saldos: [-1020.5, 1309.4],
+    categoria: [["Vivienda", 900, 63], ["Alimentación", 255.3, 18], ["Transporte", 95, 7], ["Entretenimiento", 89.8, 6], ["Salud", 80, 6]],
+    metodo: [["Tarjeta de débito", 1190.2, 84], ["Yape / Plin", 95, 7], ["Sin método de pago", 89.8, 6], ["Efectivo", 45.1, 3]],
+    tipo: [["Gastos fijos", 989.8, 70], ["Gastos variables", 430.3, 30]],
+    tabla: "Mes a mes",
+    filas: [["/?p=2026-10", "Octubre 2026 del 15 al 31", 3500, 159.9, 2319.6], ["/?p=2026-11", "Noviembre 2026 del 1 al 18", 250, 1260.2, 1309.4]],
+  },
+  {
+    nombre: "el rango del 16/10/2026 al 17/11/2026, un día menos por cada lado",
+    ruta: "/?desde=2026-10-16&hasta=2026-11-17",
+    balance: "Balance del periodo",
+    totales: { gastos: 1315.2, ingresos: 3750, balance: 2434.8 },
+    saldos: [-1065.4, 1369.4],
+    tabla: "Mes a mes",
+    filas: [["/?p=2026-10", "Octubre 2026 del 16 al 31", 3500, 115, 2319.6], ["/?p=2026-11", "Noviembre 2026 del 1 al 17", 250, 1200.2, 1369.4]],
+  },
+  {
+    nombre: "el rango de un solo día, el 31/10/2026",
+    ruta: "/?desde=2026-10-31&hasta=2026-10-31",
+    balance: "Balance del periodo",
+    totales: { gastos: 80, ingresos: 0, balance: -80 },
+    saldos: [2399.6, 2319.6],
+    categoria: [["Salud", 80, 100]],
+    tabla: null,
+  },
+  {
+    nombre: "todo el historial",
+    ruta: "/?p=todo",
+    balance: "Balance del periodo",
+    totales: { gastos: 2680.59, ingresos: 3750, balance: 1069.41 },
+    saldos: [0, 1069.41],
+    tabla: "Año a año",
+    filas: [["/?p=2026", "2026", 3750, 2680.59, 1069.41]],
+    texto: "Del 01/10/2026 al 01/12/2026",
+    soloSinPrevios: true,
+  },
+  {
+    nombre: "el rango del 01/01/1000 al 31/12/9999",
+    ruta: "/?desde=1000-01-01&hasta=9999-12-31",
+    balance: "Balance del periodo",
+    totales: { gastos: 2680.59, ingresos: 3750, balance: 1069.41 },
+    saldos: [0, 1069.41],
+    tabla: "Año a año",
+    filas: [["/?p=2026", "2026", 3750, 2680.59, 1069.41]],
+    soloSinPrevios: true,
+  },
+];
 // Carga para el rendimiento: mes y cantidad de gastos (3 000 en total).
 const CARGA = [
   ["2024-07", 150], ["2024-08", 150], ["2024-09", 150], ["2024-10", 150], ["2024-11", 150], ["2024-12", 150],
@@ -296,6 +381,42 @@ const valor = (html, etiqueta) => entidades(html.match(new RegExp(`>${etiqueta}<
 const mesMostrado = (html) => entidades(html.match(/aria-label="Mes anterior"[^>]*>[\s\S]*?<\/a>\s*<span\b[^>]*>([^<]+)<\/span>/)?.[1] ?? "") || null;
 const flecha = (html, etiqueta) => entidades(html.match(new RegExp(`<a\\b[^>]*aria-label="${etiqueta}"[^>]*>`))?.[0].match(/href="([^"]*)"/)?.[1] ?? "") || null;
 const visible = (html) => html.replace(/<script\b[\s\S]*?<\/script>/g, "");
+/** El título del periodo, debajo del balance: «Noviembre 2026», «Año 2026», «15/10/2026 – 18/11/2026»… */
+const tituloPeriodo = (html) => entidades(html.match(/>Balance del (?:mes|año|periodo)<\/p><p\b[^>]*>[^<]*<\/p><p\b[^>]*>([^<]*)<\/p>/)?.[1] ?? "").trim() || null;
+/** Filas de la tabla mes a mes o año a año: [enlace, nombre y detalle, ingresos, gastos, saldo al cierre]. */
+const filasTabla = (html, titulo) =>
+  [...tarjeta(html, titulo).matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)]
+    .slice(1)
+    .map((tr) => [
+      entidades(tr[1].match(/href="([^"]*)"/)?.[1] ?? ""),
+      ...[...tr[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/g)].map((c) => entidades(c[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())),
+    ]);
+/** Una fila esperada como se ve en pantalla; `base` es lo que la cuenta tenía antes de la prueba. */
+const filaEsperada = ([enlace, nombre, ingresos, gastos, cierre], base) => [enlace, nombre, ingresos ? dinero(ingresos) : "—", gastos ? dinero(gastos) : "—", dinero(cierre + base)];
+/** Enlace del botón Hoy, o null si la pantalla no lo muestra. */
+const enlaceHoy = (html) => {
+  const a = visible(html).match(/<a\b[^>]*>Hoy<\/a>/)?.[0];
+  return a ? entidades(a.match(/href="([^"]*)"/)?.[1] ?? "") : null;
+};
+/** Pestañas del periodo como [nombre, enlace, si es la elegida]. */
+const pestanas = (html) =>
+  [...(visible(html).match(/<nav\b[^>]*aria-label="Periodo del resumen"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? "").matchAll(/<a\b([^>]*)>([^<]*)<\/a>/g)].map((m) => [
+    m[2],
+    entidades(m[1].match(/href="([^"]*)"/)?.[1] ?? ""),
+    /aria-current="page"/.test(m[1]),
+  ]);
+/** Un campo del formulario del rango: su tipo y su valor (cada atributo por separado: React no fija su orden). */
+const campoFecha = (html, nombre) => {
+  const t = html.match(new RegExp(`<input\\b[^>]*name="${nombre}"[^>]*>`))?.[0];
+  return t ? { tipo: t.match(/type="([^"]*)"/)?.[1] ?? null, valor: t.match(/value="([^"]*)"/)?.[1] ?? null } : null;
+};
+/** Descripciones de los últimos movimientos, en el orden de la pantalla, y el enlace «Ver todos». */
+const ultimos = (html) =>
+  [...tarjeta(html, "Últimos movimientos").matchAll(/<a\b[^>]*href="\/movimientos\/[0-9a-f-]{36}"[^>]*>([\s\S]*?)<\/a>/g)].map((a) =>
+    entidades(a[1].match(/<p\b[^>]*>([^<]*)<\/p>/)?.[1] ?? "").trim(),
+  );
+const verTodos = (html) => entidades(tarjeta(html, "Últimos movimientos").match(/<a\b[^>]*href="([^"]*)"[^>]*>Ver todos<\/a>/)?.[1] ?? "") || null;
+const claveDe = (descripcion) => descripcion.replace(`${MARCA} · `, "");
 
 /** Abre el resumen de un mes y lo compara con lo esperado: totales, los tres resúmenes, sumas y porcentajes. */
 async function revisarMes(sesion, periodo, esperado, contexto) {
@@ -498,6 +619,146 @@ async function compararConBd(s) {
   ok(igual(vistos, ["2026-10 1180.40 944.90", "2026-11 1400.20 944.90", "2026-12 99.99 0"]), `la BD suma lo mismo que el resumen: ${vistos.join(" · ")}`);
 }
 
+/** Todos los movimientos de la cuenta que pide la consulta, de 1 000 en 1 000 (lo más que entrega una lectura). */
+async function leerTodos(consulta) {
+  const filas = [];
+  for (let i = 0; ; i += 1000) {
+    const { data, error } = await consulta().order("id").range(i, i + 999);
+    if (error) throw new Error(`No se pudieron leer los movimientos (${error.code ?? error.message})`);
+    filas.push(...data);
+    if (data.length < 1000) return filas;
+  }
+}
+const saldoDe = (filas, moneda) =>
+  filas.filter((m) => m.moneda_codigo === moneda).reduce((t, m) => t + (m.tipo === "ingreso" ? 1 : -1) * Math.round(Number(m.monto) * 100), 0) / 100;
+/** Saldo de todo lo registrado hasta hoy en la moneda de la cuenta, sumado aparte con la API de datos. */
+const saldoActualEsperado = async (s) => saldoDe(await leerTodos(() => s.api.from("movimientos").select("tipo, monto, moneda_codigo").lte("fecha", hoyLima())), s.moneda);
+/** Lo que la cuenta ya tenía antes de la prueba (nada, en una cuenta temporal): cuántos movimientos y su saldo. */
+async function movimientosPrevios(s) {
+  const filas = await leerTodos(() => s.api.from("movimientos").select("tipo, monto, moneda_codigo, fecha"));
+  return { movimientosPrevios: filas.length, saldoPrevio: saldoDe(filas.filter((m) => m.fecha < DESDE_PRUEBA), s.moneda) };
+}
+
+/** Saldo anterior y saldo al cierre de cada mes, y el saldo actual, que no depende del mes. */
+async function pruebasDeSaldos(s) {
+  const actual = await saldoActualEsperado(s);
+  const vistos = [];
+  for (const [periodo, [anterior, cierre]] of Object.entries(SALDOS)) {
+    const html = (await pedir(`/?p=${periodo}`, s.tarro)).html;
+    const v = { anterior: valor(html, "Saldo anterior"), cierre: valor(html, "Saldo al cierre"), actual: valor(html, "Saldo actual") };
+    vistos.push(v);
+    ok(
+      v.anterior === dinero(anterior + s.saldoPrevio) && v.cierre === dinero(cierre + s.saldoPrevio),
+      `en ${nombreMes(periodo).toLowerCase()}, saldo anterior ${v.anterior} y saldo al cierre ${v.cierre} (anterior + ingresos − gastos)`,
+    );
+  }
+  ok(vistos.slice(1).every((v, i) => v.anterior === vistos[i].cierre), `el saldo al cierre de cada mes es el saldo anterior del siguiente: ${vistos.map((v) => v.cierre).join(" → ")}`);
+  const actuales = [...new Set(vistos.map((v) => v.actual))];
+  ok(
+    actuales.length === 1 && actuales[0] === dinero(actual),
+    `el saldo actual es el mismo en los cinco meses y suma lo registrado hasta hoy (${hoyLima()}): ${actuales.join(", ")}; sumado aparte, ${dinero(actual)}`,
+  );
+  const noviembre = visible((await pedir("/?p=2026-11", s.tarro)).html);
+  ok(noviembre.includes("al 31/10/2026") && noviembre.includes("al 30/11/2026"), "noviembre dice a qué día corresponde cada saldo: el anterior, al 31/10/2026, y el de cierre, al 30/11/2026");
+}
+
+/** Año, rangos de fechas y todo el historial: totales, saldos, los tres resúmenes, la tabla y los últimos movimientos. */
+async function pruebasDeVistas(s) {
+  for (const v of VISTAS) {
+    if (v.soloSinPrevios && s.movimientosPrevios) {
+      info(`la cuenta tenía ${s.movimientosPrevios} movimientos propios: no se revisa ${v.nombre}`);
+      continue;
+    }
+    const r = await pedir(v.ruta, s.tarro);
+    if (!ok(r.status === 200, `${v.nombre} responde 200 (${r.status})`)) continue;
+    const html = r.html;
+    const totales = { gastos: valor(html, "Gastos"), ingresos: valor(html, "Ingresos"), balance: valor(html, v.balance) };
+    const esperados = Object.fromEntries(Object.entries(v.totales).map(([k, n]) => [k, dinero(n)]));
+    ok(igual(totales, esperados), `${v.nombre}: gastos ${totales.gastos}, ingresos ${totales.ingresos} y ${v.balance.toLowerCase()} ${totales.balance}`);
+    const saldos = [valor(html, "Saldo anterior"), valor(html, "Saldo al cierre")];
+    ok(igual(saldos, v.saldos.map((n) => dinero(n + s.saldoPrevio))), `${v.nombre}: saldo anterior ${saldos[0]} y saldo al cierre ${saldos[1]}`);
+    for (const [clave, titulo] of RESUMENES) {
+      if (!v[clave]) continue;
+      const vistos = grupos(html, titulo);
+      ok(igual(vistos, v[clave].map(([n, m, p]) => [n, dinero(m), `${p}%`])), `${v.nombre}: ${titulo.toLowerCase()}: ${vistos.map((g) => g.join(" ")).join(" · ")}`);
+    }
+    if (v.tabla) {
+      const filas = filasTabla(html, v.tabla);
+      const conDatos = filas.filter((f) => f[2] !== "—" || f[3] !== "—").map((f) => f.slice(1).join(" "));
+      ok(
+        igual(filas, v.filas.map((f) => filaEsperada(f, s.saldoPrevio))),
+        `${v.nombre}: tabla ${v.tabla.toLowerCase()} de ${filas.length} filas, cada una enlazada a su ${v.tabla === "Mes a mes" ? "mes" : "año"}; con movimientos: ${conDatos.join(" · ")}`,
+      );
+    } else {
+      ok(!/>(Mes a mes|Año a año)<\/h2>/.test(html), `${v.nombre}: un periodo dentro de un solo mes no lleva tabla`);
+    }
+    if (v.texto) ok(visible(html).includes(v.texto), `${v.nombre}: dice «${v.texto}», del primer movimiento al último`);
+    ok(!/NaN|Infinity|undefined/.test(visible(html)), `${v.nombre} no muestra valores inválidos`);
+  }
+  // Los últimos movimientos son los 6 más recientes del periodo; «Ver todos» abre su mes en Movimientos.
+  const noviembre = (await pedir("/?p=2026-11", s.tarro)).html;
+  const deNoviembre = ultimos(noviembre).map(claveDe);
+  ok(
+    igual(deNoviembre, ["M13", "M12", "Netflix", "M11", "M07", "M10"]) && verTodos(noviembre) === "/movimientos?p=2026-11",
+    `noviembre muestra sus 6 movimientos más recientes y «Ver todos» abre noviembre: ${deNoviembre.join(", ")} → ${verTodos(noviembre)}`,
+  );
+  if (s.movimientosPrevios) return;
+  const todo = (await pedir("/?p=todo", s.tarro)).html;
+  const deTodo = ultimos(todo).map(claveDe);
+  ok(
+    igual(deTodo, ["M14", "M13", "M12", "Netflix", "M11", "M07"]) && verTodos(todo) === "/movimientos?p=2026-12",
+    `todo el historial muestra los 6 movimientos más recientes y «Ver todos» abre el mes del último: ${deTodo.join(", ")} → ${verTodos(todo)}`,
+  );
+}
+
+/** Pestañas, calendario de meses, flechas del año, campos del rango, botón Hoy y periodos inválidos. */
+async function pruebasDeNavegacion(s) {
+  const hoy = hoyLima();
+  const mesActual = hoy.slice(0, 7);
+  const anio = Number(hoy.slice(0, 4));
+  const otroMes = mesActual === "2026-10" ? "2026-09" : "2026-10";
+  const html = async (ruta) => (await pedir(ruta, s.tarro)).html;
+  const inicio = await html("/");
+  const otro = await html(`/?p=${otroMes}`);
+  const anioActual = await html(`/?p=${anio}`);
+  const anioPasado = await html(`/?p=${anio - 1}`);
+  const todo = await html("/?p=todo");
+  const deHoy = await html(`/?desde=${hoy}&hasta=${hoy}`);
+  const pasado = await html("/?desde=2024-07-01&hasta=2024-07-31");
+  const sinHoy = [inicio, anioActual, todo, deHoy].map(enlaceHoy);
+  ok(sinHoy.every((e) => e === null), `el botón Hoy no aparece en el mes actual, el año actual, todo el historial ni un rango que incluye hoy (${sinHoy.join(", ")})`);
+  const conHoy = [enlaceHoy(otro), enlaceHoy(pasado), enlaceHoy(anioPasado)];
+  ok(igual(conHoy, ["/", "/", `/?p=${anio}`]), `fuera del periodo actual, Hoy vuelve al mes actual y, en un año pasado, al año actual: ${conHoy.join(", ")}`);
+  const ultimoDia = `${otroMes}-${String(diasDelMes(otroMes)).padStart(2, "0")}`;
+  const vistas = pestanas(otro);
+  ok(
+    igual(vistas, [["Mes", `/?p=${otroMes}`, true], ["Año", `/?p=${otroMes.slice(0, 4)}`, false], ["Rango", `/?desde=${otroMes}-01&hasta=${ultimoDia}`, false], ["Todo", "/?p=todo", false]]),
+    `desde ${nombreMes(otroMes).toLowerCase()}, las pestañas Mes, Año, Rango y Todo conservan el periodo: ${vistas.map(([n, h]) => `${n} ${h}`).join(" · ")}`,
+  );
+  const calendario = /aria-label="Elegir mes en el calendario"/;
+  ok(calendario.test(otro) && !calendario.test(anioActual) && !calendario.test(todo), "el calendario de meses está en la vista de mes, y no en la de año ni en la de todo el historial");
+  const de2026 = await html("/?p=2026");
+  const flechas = [flecha(de2026, "Año anterior"), flecha(de2026, "Año siguiente")];
+  ok(igual(flechas, ["/?p=2025", "/?p=2027"]), `las flechas del año van al año vecino: ${flechas.join(", ")}`);
+  const rango = await html("/?desde=2026-10-15&hasta=2026-11-18");
+  const [desde, hasta] = [campoFecha(rango, "desde"), campoFecha(rango, "hasta")];
+  ok(
+    desde?.tipo === "date" && desde.valor === "2026-10-15" && hasta?.tipo === "date" && hasta.valor === "2026-11-18" && /<form\b[^>]*method="get"/.test(rango),
+    `el rango se elige con dos campos de fecha (el calendario del navegador) que traen el periodo: ${desde?.valor} y ${hasta?.valor}`,
+  );
+  for (const ruta of ["/?desde=2026-11-18&hasta=2026-10-15", "/?desde=2026-02-30&hasta=2026-03-01", "/?desde=0999-12-31&hasta=2026-01-01", "/?p=0999", "/?p=10000", "/?p=todos"]) {
+    const r = await pedir(ruta, s.tarro);
+    ok(r.status === 200 && mesMostrado(r.html) === nombreMes(mesActual), `el periodo inválido ${ruta} abre el mes actual sin error (${r.status}, ${mesMostrado(r.html)})`);
+  }
+  for (const [ruta, titulo] of [["/?p=1000", "Año 1000"], ["/?p=9999", "Año 9999"]]) {
+    const r = await pedir(ruta, s.tarro);
+    ok(
+      r.status === 200 && tituloPeriodo(r.html) === titulo && !/NaN|Infinity|undefined/.test(visible(r.html)),
+      `el año ${titulo.slice(4)}, en el borde del rango válido, se muestra (${r.status}, ${tituloPeriodo(r.html)})`,
+    );
+  }
+}
+
 async function pruebasDeCambios(s, ids, cat, met) {
   const registro = await enviar(
     "/movimientos/nuevo",
@@ -519,6 +780,19 @@ async function pruebasDeCambios(s, ids, cat, met) {
   const eliminacion = await enviar(`/movimientos/${ids.M13}`, {}, s.tarro, formEliminar);
   ok(eliminacion.status === 303, `eliminar el gasto de Educación por el formulario responde 303 (${eliminacion.status})`);
   for (const [periodo, esperado] of Object.entries(ESPERADO_TRAS_CAMBIOS)) await revisarMes(s, periodo, esperado, "Tras los cambios");
+}
+
+/** Después de registrar, editar y eliminar, los saldos de los meses y el saldo actual cambian con lo registrado. */
+async function pruebasDeSaldosTrasCambios(s) {
+  const actual = await saldoActualEsperado(s);
+  for (const [periodo, [anterior, cierre]] of Object.entries(SALDOS_TRAS_CAMBIOS)) {
+    const html = (await pedir(`/?p=${periodo}`, s.tarro)).html;
+    const vistos = [valor(html, "Saldo anterior"), valor(html, "Saldo al cierre"), valor(html, "Saldo actual")];
+    ok(
+      igual(vistos, [dinero(anterior + s.saldoPrevio), dinero(cierre + s.saldoPrevio), dinero(actual)]),
+      `Tras los cambios: en ${nombreMes(periodo).toLowerCase()}, saldo anterior ${vistos[0]}, saldo al cierre ${vistos[1]} y saldo actual ${vistos[2]}`,
+    );
+  }
 }
 
 /** Una categoría y un método desactivados después de usarse siguen saliendo con su nombre en los meses que los usaron. */
@@ -654,7 +928,51 @@ async function pruebasDeRendimiento(s, cat, met) {
   ok(cambios.every((c) => c.status === 200) && peorCambio <= 1000, `cambiar de mes tarda como máximo ${peorCambio} ms; umbral 1 000 ms [${cambios.map((c) => c.ms).join(", ")}]`);
   const grande = [];
   for (let k = 0; k < 3; k++) grande.push((await medir("/?p=2025-03")).ms);
-  info(`el mes con 1 200 gastos (dos consultas de 1 000) tarda ${grande.join(", ")} ms`);
+  info(`el mes con 1 200 gastos tarda ${grande.join(", ")} ms`);
+  return esperado;
+}
+
+/**
+ * Con la carga sembrada, el año 2025, el rango de julio de 2024 a junio de 2025 y todo el historial suman todos sus
+ * gastos (más de las 1 000 filas que entrega una lectura) y cargan con la mediana y la peor de 10 cargas bajo el umbral.
+ * `esperado` son los gastos de cada mes de la carga, en céntimos.
+ */
+async function pruebasDeRendimientoDeVistas(s, esperado) {
+  const medir = async (ruta) => {
+    const t0 = performance.now();
+    const r = await pedir(ruta, s.tarro);
+    return { ms: Math.round(performance.now() - t0), status: r.status };
+  };
+  const centimosDe = (filtro) => Object.entries(esperado).filter(([m]) => filtro(m)).reduce((t, [, e]) => t + e.gastos, 0);
+  const cuantosDe = (filtro) => CARGA.filter(([m]) => filtro(m)).reduce((t, [, n]) => t + n, 0);
+  const de2025 = (m) => m.startsWith("2025-");
+  const todos = () => true;
+  // Lo que queda del conjunto de prueba tras los cambios: octubre, noviembre, diciembre y el gasto de 12.34 de setiembre
+  // (13 gastos).
+  const delConjunto = Math.round(
+    (ESPERADO_TRAS_CAMBIOS["2026-10"].totales.gastos + ESPERADO_TRAS_CAMBIOS["2026-11"].totales.gastos + ESPERADO["2026-12"].totales.gastos + 12.34) * 100,
+  );
+  const vistas = [
+    ["/?p=2025", "el año 2025", centimosDe(de2025), cuantosDe(de2025)],
+    ["/?desde=2024-07-01&hasta=2025-06-30", "el rango del 01/07/2024 al 30/06/2025", centimosDe(todos), cuantosDe(todos)],
+    ["/?p=todo", "todo el historial", centimosDe(todos) + delConjunto, cuantosDe(todos) + 13],
+  ];
+  for (const [ruta, nombre, centimos, n] of vistas) {
+    const html = (await pedir(ruta, s.tarro)).html;
+    ok(valor(html, "Gastos") === dinero(centimos / 100), `${nombre} suma sus ${n} gastos: ${valor(html, "Gastos")}`);
+    await medir(ruta); // la primera carga calienta el servidor
+    const cargas = [];
+    for (let k = 0; k < 10; k++) cargas.push(await medir(ruta));
+    const tiempos = cargas.map((c) => c.ms).sort((a, b) => a - b);
+    const mediana = Math.round((tiempos[4] + tiempos[5]) / 2);
+    const peor = tiempos.at(-1);
+    ok(
+      cargas.every((c) => c.status === 200) && mediana <= 1000 && peor <= 2000,
+      `${nombre}, 10 cargas: mediana ${mediana} ms y la peor ${peor} ms; umbral 1 000 y 2 000 ms [${tiempos.join(", ")}]`,
+    );
+  }
+  const junio = (await pedir("/?p=2025-06", s.tarro)).html;
+  ok(ultimos(junio).length === 6, `con 300 gastos en junio de 2025, el inicio lista solo sus 6 movimientos más recientes (${ultimos(junio).length})`);
 }
 
 // ---------- Corrida ----------
@@ -706,18 +1024,25 @@ try {
       const faltan = [...new Set([...FIJOS.map((g) => g.categoria), ...MOVIMIENTOS.map((m) => m[3]), "Servicios", "Otros gastos"])].filter((n) => !cat[n]);
       const faltanMetodos = ["Efectivo", "Tarjeta de débito", "Yape / Plin"].filter((n) => !met[n]);
       if (faltan.length || faltanMetodos.length) throw new Error(`A la cuenta de prueba le faltan categorías o métodos por defecto: ${[...faltan, ...faltanMetodos].join(", ")}`);
+      Object.assign(principal, await movimientosPrevios(principal));
+      info(`la cuenta tenía ${principal.movimientosPrevios} movimientos propios antes de la prueba (saldo ${dinero(principal.saldoPrevio)})`);
       const ids = await sembrar(principal, cat, met);
       for (const periodo of ["2026-09", "2026-10", "2026-11", "2026-12", "2027-01"]) await revisarMes(principal, periodo, ESPERADO[periodo], "Conjunto de prueba");
       await pruebasDeLimites(principal);
       await pruebasDelPeriodo(principal);
       await compararConBd(principal);
+      await pruebasDeSaldos(principal);
+      await pruebasDeVistas(principal);
+      await pruebasDeNavegacion(principal);
       if (CONSERVAR) {
         info("--conservar: el conjunto de prueba queda en la cuenta; bórralo con `npm run test:hu18 -- --limpiar`.");
       } else {
         await pruebasDeCambios(principal, ids, cat, met);
+        await pruebasDeSaldosTrasCambios(principal);
         await pruebaDesactivados(principal);
         await pruebaAislamiento(principal);
-        await pruebasDeRendimiento(principal, cat, met);
+        const carga = await pruebasDeRendimiento(principal, cat, met);
+        await pruebasDeRendimientoDeVistas(principal, carga);
       }
     }
   }
