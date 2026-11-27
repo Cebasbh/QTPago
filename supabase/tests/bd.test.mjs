@@ -519,5 +519,55 @@ await como(U6, async () => {
   await q(`delete from gastos_fijos where id in ($1, $2, $3)`, [gBim, gTri, gAnu]);
 });
 
+// RF14 · Hogar e integrantes: creación, invitación por código, rol de solo consulta y aislamiento RLS.
+const { hogarU5, codigoInvU5 } = await como(U5, async () => {
+  const hid = (await q(`select crear_hogar('Casa U5') id`))[0].id;
+  const yo = (await q(`select nombre, rol, estado, usuario_id from integrantes_hogar where hogar_id = $1`, [hid]))[0];
+  ok(yo?.rol === "administrador" && yo.estado === "activo" && yo.usuario_id === U5,
+    "RF14: crear_hogar registra al dueño como administrador activo");
+
+  const inv = (await q(
+    `insert into integrantes_hogar (hogar_id, nombre, correo, rol, estado)
+     values ($1, 'Invitado U6', 'u6@ejemplo.com', 'consulta', 'pendiente') returning id, codigo_invitacion`,
+    [hid],
+  ))[0];
+  const dupNombre = await falla(() =>
+    q(`insert into integrantes_hogar (hogar_id, nombre, rol, estado) values ($1, ' invitado u6 ', 'consulta', 'activo')`, [hid]),
+  );
+  ok(Boolean(inv?.codigo_invitacion) && dupNombre === "23505",
+    `RF14: invitación genera código único y bloquea nombres repetidos (${dupNombre})`);
+
+  return { hogarU5: hid, codigoInvU5: inv.codigo_invitacion };
+});
+
+// U6 acepta la invitación: puede leer el hogar e integrantes, pero NO puede modificar (solo consulta).
+await como(U6, async () => {
+  const unido = (await q(`select aceptar_invitacion_hogar($1) id`, [codigoInvU5]))[0].id;
+  const hogaresVistos = await q(`select id, nombre from hogares where id = $1`, [hogarU5]);
+  const intsVistos = await q(`select nombre, rol, estado from integrantes_hogar where hogar_id = $1`, [hogarU5]);
+  const editarHogar = (await db.query(`update hogares set nombre = 'Hack' where id = $1`, [hogarU5])).affectedRows;
+  const insertarInt = await falla(() =>
+    q(`insert into integrantes_hogar (owner_id, hogar_id, nombre) values ($1, $2, 'Intruso')`, [U5, hogarU5]),
+  );
+  const editarInt = (await db.query(`update integrantes_hogar set nombre = 'Hack' where hogar_id = $1`, [hogarU5])).affectedRows;
+  ok(
+    unido === hogarU5 && hogaresVistos.length === 1 && intsVistos.length === 2 &&
+    editarHogar === 0 && insertarInt === "42501" && editarInt === 0,
+    `RF14: el miembro invitado lee el hogar pero no puede modificarlo (solo consulta; insert=${insertarInt})`,
+  );
+});
+
+// U4 (externo) no ve el hogar de U5 ni sus integrantes; anon no puede aceptar invitaciones.
+await como(U4, async () => {
+  const hAjeno = await q(`select id from hogares where id = $1`, [hogarU5]);
+  const iAjeno = await q(`select id from integrantes_hogar where hogar_id = $1`, [hogarU5]);
+  ok(hAjeno.length === 0 && iAjeno.length === 0, "RF14: un usuario externo no ve hogares ni integrantes ajenos");
+});
+const anonInv = await falla(async () => {
+  await db.exec("set role anon");
+  try { await q(`select aceptar_invitacion_hogar($1)`, [codigoInvU5]); } finally { await db.exec("reset role"); }
+});
+ok(anonInv === "42501", `RF14: anon no puede ejecutar aceptar_invitacion_hogar (${anonInv})`);
+
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

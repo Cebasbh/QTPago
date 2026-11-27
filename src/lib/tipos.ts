@@ -5,6 +5,8 @@ export type EstadoMovimiento = "pendiente" | "pagado" | "auto";
 export type EstadoEfectivo = EstadoMovimiento | "vencido";
 export type TipoMetodo = "efectivo" | "debito" | "credito" | "billetera" | "transferencia";
 export type FrecuenciaGastoFijo = "mensual" | "bimestral" | "trimestral" | "semestral" | "anual";
+export type RolIntegranteHogar = "administrador" | "consulta";
+export type EstadoIntegranteHogar = "activo" | "pendiente" | "inactivo";
 
 export interface Perfil {
   id: string;
@@ -115,6 +117,26 @@ export interface Prepago {
   interes_ahorrado: number;
   cuotas_antes: number;
   cuotas_despues: number;
+}
+
+export interface Hogar {
+  id: string;
+  owner_id: string;
+  nombre: string;
+  creado_en: string;
+}
+
+export interface IntegranteHogar {
+  id: string;
+  owner_id: string;
+  hogar_id: string;
+  nombre: string;
+  correo: string | null;
+  rol: RolIntegranteHogar;
+  estado: EstadoIntegranteHogar;
+  usuario_id: string | null;
+  codigo_invitacion: string;
+  creado_en: string;
 }
 
 /** Resultado estándar de una Server Action usada con useActionState. `info`: no hubo nada que hacer. */
