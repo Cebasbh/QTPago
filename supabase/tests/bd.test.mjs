@@ -455,5 +455,177 @@ const definicion = (await q("select prosecdef, provolatile from pg_proc where pr
 ok(anonResumen === "42501" && definicion.prosecdef === false && definicion.provolatile === "s",
   `sin sesión no se puede pedir el resumen (${anonResumen}) y la función respeta los permisos de quien la llama`);
 
+// RF11 · Gastos fijos: frecuencia configurable, categoría de tipo gasto y desactivación.
+await como(U6, async () => {
+  const catGasto = (await q("select id from categorias where tipo = 'gasto' limit 1"))[0].id;
+  const catIngreso = (await q("select id from categorias where tipo = 'ingreso' limit 1"))[0].id;
+  const creado = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento) values ('Agua', 65, $1, 10) returning id, frecuencia, activo`,
+    [catGasto],
+  ))[0];
+  ok(creado.frecuencia === "mensual" && creado.activo === true, "RF11: un gasto fijo nace activo y con frecuencia mensual por defecto");
+  await q(`update gastos_fijos set monto = 180, frecuencia = 'trimestral' where id = $1`, [creado.id]);
+  const editado = (await q(`select monto::text, frecuencia from gastos_fijos where id = $1`, [creado.id]))[0];
+  ok(editado.monto === "180.00" && editado.frecuencia === "trimestral", "RF11: se puede editar el monto y la frecuencia de un gasto fijo");
+  const errFreq = await falla(() => q(`update gastos_fijos set frecuencia = 'semanal' where id = $1`, [creado.id]));
+  ok(errFreq === "23514", `RF11: la BD rechaza frecuencias no válidas (${errFreq})`);
+  const errCat = await falla(() => q(`insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento) values ('Sueldo', 100, $1, 5)`, [catIngreso]));
+  ok(errCat === "42501", `RF11: solo categorías de gasto se admiten en gastos fijos (${errCat})`);
+  await q(`update gastos_fijos set activo = false where id = $1`, [creado.id]);
+  const desact = (await q(`select activo from gastos_fijos where id = $1`, [creado.id]))[0];
+  ok(desact.activo === false, "RF11: se puede desactivar un gasto fijo");
+  await q(`delete from gastos_fijos where id = $1`, [creado.id]);
+});
+
+// RF12 · Generación mensual respetando la frecuencia configurada, sin duplicados y conservando el estado pagado.
+await como(U6, async () => {
+  const catGasto = (await q("select id from categorias where tipo = 'gasto' limit 1"))[0].id;
+  const gBim = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, frecuencia, fecha_inicio)
+     values ('Mantenimiento', 200, $1, 10, 'bimestral', '2027-01-05') returning id`,
+    [catGasto],
+  ))[0].id;
+  const gTri = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, frecuencia, fecha_inicio)
+     values ('Arbitrios', 150, $1, 15, 'trimestral', '2027-01-05') returning id`,
+    [catGasto],
+  ))[0].id;
+  const gAnu = (await q(
+    `insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, frecuencia, fecha_inicio)
+     values ('SOAT', 120, $1, 20, 'anual', '2027-01-05') returning id`,
+    [catGasto],
+  ))[0].id;
+
+  const ene = (await q(`select generar_gastos_fijos('2027-01') n`))[0].n;
+  const eneDup = (await q(`select generar_gastos_fijos('2027-01') n`))[0].n;
+  const feb = (await q(`select generar_gastos_fijos('2027-02') n`))[0].n;
+  const mar = (await q(`select generar_gastos_fijos('2027-03') n`))[0].n;
+  const abr = (await q(`select generar_gastos_fijos('2027-04') n`))[0].n;
+  const eneSig = (await q(`select generar_gastos_fijos('2028-01') n`))[0].n;
+
+  ok(ene === 3 && eneDup === 0, `RF12: genera los 3 gastos en su mes de inicio sin duplicados (1ª=${ene}, 2ª=${eneDup})`);
+  ok(feb === 0 && mar === 1 && abr === 1 && eneSig === 3,
+    `RF12: respeta bimestral/trimestral/anual por mes (feb=${feb}, mar=${mar}, abr=${abr}, ene28=${eneSig})`);
+
+  const movBim = (await q(`select id, estado from movimientos where gasto_fijo_id = $1 and periodo = '2027-01'`, [gBim]))[0];
+  ok(movBim?.estado === "pendiente", "RF12: el gasto generado nace como pendiente");
+  await q(`update movimientos set estado = 'pagado', fecha_pago = '2027-01-09' where id = $1`, [movBim.id]);
+  await q(`select generar_gastos_fijos('2027-01')`);
+  const trasReejecucion = (await q(`select estado, fecha_pago::text fp from movimientos where id = $1`, [movBim.id]))[0];
+  ok(trasReejecucion.estado === "pagado" && trasReejecucion.fp === "2027-01-09",
+    "RF12: marcar como pagado persiste y re-ejecutar la generación no revierte ni duplica el cargo");
+
+  await q(`delete from movimientos where gasto_fijo_id in ($1, $2, $3)`, [gBim, gTri, gAnu]);
+  await q(`delete from gastos_fijos where id in ($1, $2, $3)`, [gBim, gTri, gAnu]);
+});
+
+// RF14 · Hogar e integrantes: creación, invitación por código, rol de solo consulta y aislamiento RLS.
+const { hogarU5, codigoInvU5 } = await como(U5, async () => {
+  const hid = (await q(`select crear_hogar('Casa U5') id`))[0].id;
+  const yo = (await q(`select nombre, rol, estado, usuario_id from integrantes_hogar where hogar_id = $1`, [hid]))[0];
+  ok(yo?.rol === "administrador" && yo.estado === "activo" && yo.usuario_id === U5,
+    "RF14: crear_hogar registra al dueño como administrador activo");
+
+  const inv = (await q(
+    `insert into integrantes_hogar (hogar_id, nombre, correo, rol, estado)
+     values ($1, 'Invitado U6', 'u6@ejemplo.com', 'consulta', 'pendiente') returning id, codigo_invitacion`,
+    [hid],
+  ))[0];
+  const dupNombre = await falla(() =>
+    q(`insert into integrantes_hogar (hogar_id, nombre, rol, estado) values ($1, ' invitado u6 ', 'consulta', 'activo')`, [hid]),
+  );
+  ok(Boolean(inv?.codigo_invitacion) && dupNombre === "23505",
+    `RF14: invitación genera código único y bloquea nombres repetidos (${dupNombre})`);
+
+  return { hogarU5: hid, codigoInvU5: inv.codigo_invitacion };
+});
+
+// U6 acepta la invitación: puede leer el hogar e integrantes, pero NO puede modificar (solo consulta).
+await como(U6, async () => {
+  const unido = (await q(`select aceptar_invitacion_hogar($1) id`, [codigoInvU5]))[0].id;
+  const hogaresVistos = await q(`select id, nombre from hogares where id = $1`, [hogarU5]);
+  const intsVistos = await q(`select nombre, rol, estado from integrantes_hogar where hogar_id = $1`, [hogarU5]);
+  const editarHogar = (await db.query(`update hogares set nombre = 'Hack' where id = $1`, [hogarU5])).affectedRows;
+  const insertarInt = await falla(() =>
+    q(`insert into integrantes_hogar (owner_id, hogar_id, nombre) values ($1, $2, 'Intruso')`, [U5, hogarU5]),
+  );
+  const editarInt = (await db.query(`update integrantes_hogar set nombre = 'Hack' where hogar_id = $1`, [hogarU5])).affectedRows;
+  ok(
+    unido === hogarU5 && hogaresVistos.length === 1 && intsVistos.length === 2 &&
+    editarHogar === 0 && insertarInt === "42501" && editarInt === 0,
+    `RF14: el miembro invitado lee el hogar pero no puede modificarlo (solo consulta; insert=${insertarInt})`,
+  );
+});
+
+// U4 (externo) no ve el hogar de U5 ni sus integrantes; anon no puede aceptar invitaciones.
+await como(U4, async () => {
+  const hAjeno = await q(`select id from hogares where id = $1`, [hogarU5]);
+  const iAjeno = await q(`select id from integrantes_hogar where hogar_id = $1`, [hogarU5]);
+  ok(hAjeno.length === 0 && iAjeno.length === 0, "RF14: un usuario externo no ve hogares ni integrantes ajenos");
+});
+const anonInv = await falla(async () => {
+  await db.exec("set role anon");
+  try { await q(`select aceptar_invitacion_hogar($1)`, [codigoInvU5]); } finally { await db.exec("reset role"); }
+});
+ok(anonInv === "42501", `RF14: anon no puede ejecutar aceptar_invitacion_hogar (${anonInv})`);
+
+// RF15 · Gastos compartidos: división por monto o porcentaje, validación de suma exacta y solo consulta para invitados.
+const gastoCompU5 = await como(U5, async () => {
+  const ints = await q(`select id, rol from integrantes_hogar where hogar_id = $1 order by rol`, [hogarU5]);
+  const [adminInt, invInt] = ints;
+
+  // Rechaza suma que no coincide con monto_total
+  const errSuma = await falla(() =>
+    q(
+      `select guardar_gasto_compartido(null, $1, null, 'Alquiler', 900, '2026-11-20', 'PEN', 'monto', $2::jsonb)`,
+      [hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 500, porcentaje: 55.56 }, { integrante_id: invInt.id, monto: 300, porcentaje: 44.44 }])],
+    ),
+  );
+  ok(errSuma === "22023", `RF15: la BD rechaza divisiones cuya suma no coincide con el monto total (${errSuma})`);
+
+  // Rechaza modo porcentaje cuya suma no sea 100%
+  const errPct = await falla(() =>
+    q(
+      `select guardar_gasto_compartido(null, $1, null, 'Internet', 100, '2026-11-20', 'PEN', 'porcentaje', $2::jsonb)`,
+      [hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 60, porcentaje: 60 }, { integrante_id: invInt.id, monto: 40, porcentaje: 35 }])],
+    ),
+  );
+  ok(errPct === "22023", `RF15: la BD rechaza división por porcentaje distinta de 100% (${errPct})`);
+
+  // Guarda correctamente por porcentaje (60% / 40% de 900 = 540 / 360)
+  const gid = (await q(
+    `select guardar_gasto_compartido(null, $1, null, 'Alquiler', 900, '2026-11-20', 'PEN', 'porcentaje', $2::jsonb) id`,
+    [hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 540, porcentaje: 60 }, { integrante_id: invInt.id, monto: 360, porcentaje: 40 }])],
+  ))[0].id;
+
+  // Edita a modo monto (450 / 450 = 900)
+  await q(
+    `select guardar_gasto_compartido($1, $2, null, 'Alquiler Nov', 900, '2026-11-21', 'PEN', 'monto', $3::jsonb)`,
+    [gid, hogarU5, JSON.stringify([{ integrante_id: adminInt.id, monto: 450, porcentaje: 50 }, { integrante_id: invInt.id, monto: 450, porcentaje: 50 }])],
+  );
+  const divs = await q(`select monto::text, porcentaje::text from gastos_compartidos_divisiones where gasto_compartido_id = $1`, [gid]);
+  ok(divs.length === 2 && divs.every((d) => d.monto === "450.00" && d.porcentaje === "50.00"),
+    "RF15: guarda y edita un gasto compartido con sus divisiones exactas");
+
+  return gid;
+});
+
+// U6 (miembro invitado de U5) puede consultar los gastos compartidos y divisiones, pero NO modificarlos ni borrarlos.
+await como(U6, async () => {
+  const gs = await q(`select id, descripcion, monto_total::text from gastos_compartidos where id = $1`, [gastoCompU5]);
+  const ds = await q(`select id, monto::text from gastos_compartidos_divisiones where gasto_compartido_id = $1`, [gastoCompU5]);
+  const borrar = (await db.query(`delete from gastos_compartidos where id = $1`, [gastoCompU5])).affectedRows;
+  const editar = (await db.query(`update gastos_compartidos set monto_total = 1 where id = $1`, [gastoCompU5])).affectedRows;
+  ok(gs.length === 1 && ds.length === 2 && borrar === 0 && editar === 0,
+    "RF15: el miembro invitado consulta gastos compartidos y sus aportes en solo lectura");
+});
+
+// U4 (externo) no ve ningún gasto compartido ni división ajena.
+await como(U4, async () => {
+  const gs = await q(`select id from gastos_compartidos where id = $1`, [gastoCompU5]);
+  const ds = await q(`select id from gastos_compartidos_divisiones where gasto_compartido_id = $1`, [gastoCompU5]);
+  ok(gs.length === 0 && ds.length === 0, "RF15: un usuario externo no ve gastos compartidos ni divisiones ajenas");
+});
+
 console.log(fallos ? `\n${fallos} prueba(s) fallaron` : "\nTodas las pruebas de BD pasaron");
 process.exit(fallos ? 1 : 0);

@@ -4,6 +4,10 @@ export type TipoMovimiento = "gasto" | "ingreso";
 export type EstadoMovimiento = "pendiente" | "pagado" | "auto";
 export type EstadoEfectivo = EstadoMovimiento | "vencido";
 export type TipoMetodo = "efectivo" | "debito" | "credito" | "billetera" | "transferencia";
+export type FrecuenciaGastoFijo = "mensual" | "bimestral" | "trimestral" | "semestral" | "anual";
+export type RolIntegranteHogar = "administrador" | "consulta";
+export type EstadoIntegranteHogar = "activo" | "pendiente" | "inactivo";
+export type ModoDivisionGasto = "monto" | "porcentaje";
 
 export interface Perfil {
   id: string;
@@ -100,6 +104,7 @@ export interface GastoFijo {
   categoria_id: string;
   metodo_pago_id: string | null;
   dia_vencimiento: number;
+  frecuencia: FrecuenciaGastoFijo;
   cobro_automatico: boolean;
   activo: boolean;
   fecha_inicio: FechaISO;
@@ -113,6 +118,48 @@ export interface Prepago {
   interes_ahorrado: number;
   cuotas_antes: number;
   cuotas_despues: number;
+}
+
+export interface Hogar {
+  id: string;
+  owner_id: string;
+  nombre: string;
+  creado_en: string;
+}
+
+export interface IntegranteHogar {
+  id: string;
+  owner_id: string;
+  hogar_id: string;
+  nombre: string;
+  correo: string | null;
+  rol: RolIntegranteHogar;
+  estado: EstadoIntegranteHogar;
+  usuario_id: string | null;
+  codigo_invitacion: string;
+  creado_en: string;
+}
+
+export interface GastoCompartido {
+  id: string;
+  owner_id: string;
+  hogar_id: string;
+  movimiento_id: string | null;
+  descripcion: string;
+  monto_total: number;
+  fecha: FechaISO;
+  moneda_codigo: string;
+  modo_division: ModoDivisionGasto;
+  creado_en: string;
+}
+
+export interface DivisionGastoCompartido {
+  id: string;
+  owner_id: string;
+  gasto_compartido_id: string;
+  integrante_id: string;
+  monto: number;
+  porcentaje: number;
 }
 
 /** Resultado estándar de una Server Action usada con useActionState. `info`: no hubo nada que hacer. */
