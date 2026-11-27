@@ -80,12 +80,13 @@ describe("Menú con todas las pantallas", () => {
   const atributo = (etiqueta: string, nombre: string) => etiqueta.match(new RegExp(`\\b${nombre}="([^"]*)"`, "i"))?.[1] ?? null;
   const boton = (html: string, nombre: string) => html.match(new RegExp(`<button\\b[^>]*aria-label="${nombre}"[^>]*>`))?.[0] ?? "";
 
-  it("es uno solo, para el celular y para pantallas grandes, y lleva a las ocho pantallas", async () => {
+  it("es uno solo, para el celular y para pantallas grandes, e incluye Recordatorios", async () => {
     const html = await pintar();
     expect(html.match(/<nav\b/g)).toHaveLength(1);
     expect([...menu(html).matchAll(/<nav\b[^>]*>([\s\S]*?)<\/nav>/g)].flatMap((nav) => [...nav[1].matchAll(/<a\b[^>]*href="([^"]*)"/g)].map((a) => a[1]))).toEqual([
       "/",
       "/pagos",
+      "/recordatorios",
       "/hogar",
       "/movimientos",
       "/tarjetas",
