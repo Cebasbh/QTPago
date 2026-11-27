@@ -16,6 +16,7 @@ const h = vi.hoisted(() => {
     const resultado = { data: datos, error: null };
     const q: Record<string, unknown> = {
       single: async () => resultado,
+      maybeSingle: async () => resultado,
       then: (ok: (r: typeof resultado) => unknown, mal?: (e: unknown) => unknown) => Promise.resolve(resultado).then(ok, mal),
     };
     for (const nombre of ["select", "insert", "update", "delete", "eq", "not"]) q[nombre] = () => q;
@@ -62,8 +63,8 @@ describe("El resumen mensual se mantiene al día", () => {
     const acciones = [
       () => crearMovimiento(undefined, formulario(GASTO)),
       () => actualizarMovimiento(undefined, formulario({ ...GASTO, id: h.movimiento.id })),
-      () => eliminarMovimiento(formulario({ id: h.movimiento.id })),
-      () => cambiarEstadoPago(formulario({ id: h.movimiento.id })),
+      () => eliminarMovimiento(undefined, formulario({ id: h.movimiento.id })),
+      () => cambiarEstadoPago(undefined, formulario({ id: h.movimiento.id })),
     ];
     for (const [i, accion] of acciones.entries()) {
       const estado = await ejecutar(accion);

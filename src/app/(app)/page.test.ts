@@ -123,6 +123,14 @@ vi.mock("@/lib/pagos", () => ({
     return { porPagar: [], pagados: [], moneda: "PEN", totales: { porPagar: 0, vencido: 0, proximo: 0, pagado: 0, nVencidos: 0 } };
   },
 }));
+// RF17: los presupuestos del mes que pide el resumen y lo que responde la base de datos.
+const pres = vi.hoisted(() => ({ lista: [] as { categoria_id: string; limite: number; gastado: number }[], meses: [] as string[] }));
+vi.mock("@/lib/presupuestos", () => ({
+  obtenerPresupuestos: async (mes: string) => {
+    pres.meses.push(mes);
+    return pres.lista;
+  },
+}));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next/link", () => ({
   default: ({ href, className, children, ...resto }: { href: string; className?: string; children: ReactNode; "aria-label"?: string; "aria-current"?: string }) =>
@@ -206,6 +214,8 @@ beforeEach(() => {
   h.api.resumenes = [];
   h.api.consultas = [];
   h.api.paneles = [];
+  pres.lista = [];
+  pres.meses = [];
   enCurso("2026-11-26T15:00:00Z"); // 26 de noviembre de 2026, 10:00 en Lima
 });
 afterEach(() => {
@@ -489,5 +499,33 @@ describe("Presentación del resumen", () => {
       expect(montos).toHaveLength(3);
       for (const celda of montos) expect(clases(celda)).toEqual(expect.arrayContaining(["pl-1", "min-[360px]:pl-2"]));
     }
+  });
+});
+
+describe("RF17 · alertas de presupuesto en el resumen", () => {
+  it("sin categorías cerca del límite no hay aviso", async () => {
+    pres.lista = [{ categoria_id: "c-Alimentación", limite: 1000, gastado: 255.3 }];
+    expect(await pintar("2026-11")).not.toContain("/presupuestos?p=");
+  });
+
+  it("avisa de las superadas y de las que pasan el 80 %, con enlace a Presupuestos del mismo mes", async () => {
+    pres.lista = [
+      { categoria_id: "c-Alimentación", limite: 300, gastado: 255.3 },
+      { categoria_id: "c-Transporte", limite: 50, gastado: 60 },
+      { categoria_id: "c-Salud", limite: 500, gastado: 10 },
+    ];
+    const html = await pintar("2026-10");
+    expect(pres.meses).toEqual(["2026-10"]);
+    const inicio = html.indexOf('href="/presupuestos?p=2026-10"');
+    expect(inicio).toBeGreaterThan(-1);
+    const aviso = html.slice(inicio, html.indexOf("</a>", inicio));
+    expect(texto(aviso)).toContain("1 presupuesto superado · 1 cerca del límite");
+    expect(texto(aviso)).toMatch(/Transporte Superaste el límite por S\/\s10\.00 \(120%\).*Alimentación Usaste el 85%: quedan S\/\s44\.70/);
+    expect(texto(aviso)).not.toContain("Salud");
+  });
+
+  it("en las vistas de año, rango o todo, las alertas son del mes en curso", async () => {
+    await pintar("2026");
+    expect(pres.meses).toEqual(["2026-11"]);
   });
 });

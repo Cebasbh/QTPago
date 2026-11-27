@@ -43,7 +43,22 @@ const DE_HOY = "ring-1 ring-marca-600 ring-inset";
  * Con el teclado, en los días: las flechas mueven de día en día y de semana en semana, Inicio y Fin van a los
  * extremos de la semana, y RePág y AvPág cambian de mes. En las otras vistas, las flechas mueven entre casillas.
  */
-export function CalendarioDias({ id, extremo, rango, hoy, alElegir }: { id: string; extremo: Extremo; rango: Rango; hoy: FechaISO; alElegir: (dia: FechaISO) => void }) {
+export function CalendarioDias({
+  id,
+  extremo,
+  rango,
+  hoy,
+  alElegir,
+  etiqueta,
+}: {
+  id: string;
+  extremo: Extremo;
+  rango: Rango;
+  hoy: FechaISO;
+  alElegir: (dia: FechaISO) => void;
+  /** Nombre del diálogo para quien lo oye; por defecto dice qué extremo del rango se elige. */
+  etiqueta?: string;
+}) {
   const valor = rango[extremo];
   const [vista, setVista] = useState<VistaCalendario>("dias");
   // El mes que se ve; en las otras vistas dice además en qué año, década o siglo está la página.
@@ -142,7 +157,7 @@ export function CalendarioDias({ id, extremo, rango, hoy, alElegir }: { id: stri
     <div
       id={id}
       role="dialog"
-      aria-label={extremo === "desde" ? "Elegir la fecha inicial" : "Elegir la fecha final"}
+      aria-label={etiqueta ?? (extremo === "desde" ? "Elegir la fecha inicial" : "Elegir la fecha final")}
       className="emergente absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-borde-2 bg-superficie p-3 text-sm text-texto shadow-emergente sm:right-auto sm:w-80"
     >
       <div className="mb-1 flex items-center justify-between">
