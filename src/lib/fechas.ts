@@ -93,8 +93,12 @@ export function rangoPeriodo(periodo: Periodo): { desde: FechaISO; hasta: FechaI
   return { desde: aISO(y, m, 1), hasta: aISO(y, m, diasDelMes(y, m)) };
 }
 
+/**
+ * Mes 'YYYY-MM' con un año de cuatro cifras (1000 a 9999). Un año menor no es una fecha que Postgres lea igual que
+ * la app: '0000-01' termina en un error del servidor y '0001-01' se consultaría como 2001.
+ */
 export function esPeriodoValido(p: string | undefined | null): p is Periodo {
-  return !!p && /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
+  return !!p && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(p);
 }
 
 /**

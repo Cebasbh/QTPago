@@ -31,7 +31,9 @@ export function SelectorPeriodo({
     );
     return `${ruta}?${qs.toString()}`;
   };
-  const boton = "rounded-full p-2 text-tenue hover:bg-superficie-2";
+  // Área táctil de 44 × 44 px; los márgenes negativos dejan la barra con el mismo alto que con el área de 36 px, y
+  // shrink-0 evita que una fila estrecha en el celular las achique.
+  const boton = "-my-1 flex size-11 shrink-0 items-center justify-center rounded-full text-tenue hover:bg-superficie-2";
   return (
     <div className="mb-4 flex items-center justify-between rounded-2xl bg-superficie px-2 py-1.5 shadow-none ring-1 ring-borde">
       <Link href={href(sumarPeriodo(periodo, -1))} prefetch scroll={false} aria-label="Mes anterior" className={boton}>

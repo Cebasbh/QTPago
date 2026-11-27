@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   diferenciaDias,
   esFechaValida,
+  esPeriodoValido,
   fechaEnPeriodo,
   hoyLima,
   nombrePeriodo,
@@ -39,6 +40,14 @@ describe("aritmética de fechas", () => {
   });
   it("nombra el periodo en español", () => {
     expect(nombrePeriodo("2026-10")).toBe("Octubre 2026");
+  });
+});
+
+describe("esPeriodoValido", () => {
+  it("acepta un mes con un año de cuatro cifras y rechaza los demás, para que un mes absurdo en la dirección abra el mes en curso", () => {
+    for (const p of ["2026-11", "1000-01", "9999-12"]) expect(esPeriodoValido(p), p).toBe(true);
+    for (const p of ["0000-01", "0001-01", "0999-12", "2026-13", "2026-00", "2026-1", "abc", ""]) expect(esPeriodoValido(p), p).toBe(false);
+    expect(esPeriodoValido(undefined)).toBe(false);
   });
 });
 
