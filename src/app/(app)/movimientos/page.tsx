@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CircleAlert, Plus } from "lucide-react";
 import { FilaMovimiento } from "@/components/fila-movimiento";
 import { SelectorPeriodo } from "@/components/selector-periodo";
-import { Encabezado, Tarjeta, Vacio, cx } from "@/components/ui";
+import { Encabezado, EnlaceBoton, Tarjeta, Vacio, cx } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMetodos, obtenerPerfil } from "@/lib/datos";
 import { esPeriodoValido, fechaCorta, hoyLima, periodoDe, rangoPeriodo } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
 import { requerirUsuario } from "@/lib/supabase/server";
-import type { Movimiento } from "@/lib/tipos";
+import { estadoEfectivo, type Movimiento } from "@/lib/tipos";
 
 export const metadata: Metadata = { title: "Movimientos" };
 
@@ -54,63 +55,91 @@ export default async function PaginaMovimientos({ searchParams }: { searchParams
   const enMoneda = movimientos.filter(({ m }) => m.moneda_codigo === perfil.moneda_codigo);
   const ingresos = enMoneda.filter(({ m }) => m.tipo === "ingreso").reduce((s, { m }) => s + m.monto, 0);
   const gastos = enMoneda.filter(({ m }) => m.tipo === "gasto").reduce((s, { m }) => s + m.monto, 0);
+  const vencidos = movimientos.filter(({ m }) => estadoEfectivo(m, hoy) === "vencido").length;
 
   const porDia = new Map<string, typeof movimientos>();
   for (const x of movimientos) porDia.set(x.m.fecha, [...(porDia.get(x.m.fecha) ?? []), x]);
 
   return (
     <div className="mx-auto w-full max-w-4xl">
-      <Encabezado titulo="Movimientos" />
+      <Encabezado
+        titulo="Movimientos"
+        subtitulo="Toca un movimiento para editarlo o eliminarlo; los totales se actualizan al guardar."
+        accion={
+          <EnlaceBoton href="/movimientos/nuevo" className="min-h-11 px-3 max-sm:hidden">
+            <Plus className="size-4" aria-hidden /> Nuevo
+          </EnlaceBoton>
+        }
+      />
       <SelectorPeriodo periodo={periodo} ruta="/movimientos" extra={{ tipo: filtro === "todos" ? undefined : filtro }} />
-      <div className="mb-3 flex gap-2">
-        {FILTROS.map(([v, t]) => (
-          <Link
-            key={v}
-            href={`/movimientos?p=${periodo}${v === "todos" ? "" : `&tipo=${v}`}`}
-            className={cx(
-              "rounded-full px-3 py-1 text-sm font-medium",
-              filtro === v ? "bg-marca-700 text-zinc-950" : "bg-superficie text-tenue ring-1 ring-borde",
-            )}
-          >
-            {t}
-          </Link>
-        ))}
-      </div>
-      <div className="mb-4 grid grid-cols-2 gap-3 text-sm">
-        <div className="rounded-xl bg-superficie p-3 ring-1 ring-borde">
-          <p className="text-tenue">Ingresos</p>
-          <p className="font-semibold text-emerald-400 num">{dinero(ingresos, perfil.moneda_codigo)}</p>
+      <div className="entrada space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          {FILTROS.map(([v, t]) => (
+            <Link
+              key={v}
+              href={`/movimientos?p=${periodo}${v === "todos" ? "" : `&tipo=${v}`}`}
+              aria-current={filtro === v ? "page" : undefined}
+              className={cx(
+                "flex min-h-9 items-center rounded-full px-3.5 text-sm font-medium transition-colors",
+                filtro === v ? "bg-marca-700 text-zinc-950" : "bg-superficie text-tenue ring-1 ring-borde hover:text-texto-2",
+              )}
+            >
+              {t}
+            </Link>
+          ))}
+          <EnlaceBoton href="/movimientos/nuevo" className="ml-auto min-h-9 px-3 py-1 sm:hidden">
+            <Plus className="size-4" aria-hidden /> Nuevo
+          </EnlaceBoton>
         </div>
-        <div className="rounded-xl bg-superficie p-3 ring-1 ring-borde">
-          <p className="text-tenue">Gastos</p>
-          <p className="font-semibold num">{dinero(gastos, perfil.moneda_codigo)}</p>
-        </div>
-      </div>
-      {movimientos.length === 0 ? (
-        <Vacio>No hay movimientos en este mes.</Vacio>
-      ) : (
-        <div className="space-y-4">
-          {[...porDia.entries()].map(([dia, lista]) => (
-            <div key={dia}>
-              <p className="mb-1 px-1 text-xs font-semibold tracking-wide text-tenue uppercase">
-                {dia === hoy ? "Hoy" : fechaCorta(dia)}
-              </p>
-              <Tarjeta className="divide-y divide-borde p-0">
-                {lista.map(({ m, cuotas }) => (
-                  <FilaMovimiento
-                    key={m.id}
-                    m={m}
-                    hoy={hoy}
-                    cuotas={cuotas}
-                    categoria={catPorId.get(m.categoria_id)}
-                    metodo={m.metodo_pago_id ? metPorId.get(m.metodo_pago_id) : undefined}
-                  />
-                ))}
-              </Tarjeta>
+        <div className="grid grid-cols-3 gap-2 text-sm sm:gap-3">
+          {(
+            [
+              ["Ingresos", ingresos, "text-emerald-400"],
+              ["Gastos", gastos, "text-texto"],
+              ["Balance", ingresos - gastos, ingresos - gastos < 0 ? "text-red-400" : "text-texto"],
+            ] as const
+          ).map(([titulo, valor, clase]) => (
+            <div key={titulo} className="min-w-0 rounded-xl border border-borde bg-superficie px-3 py-2.5">
+              <p className="text-xs text-tenue">{titulo}</p>
+              <p className={cx("truncate font-semibold num", clase)}>{dinero(valor, perfil.moneda_codigo)}</p>
             </div>
           ))}
         </div>
-      )}
+        {vencidos > 0 && (
+          <Link
+            href={`/pagos?p=${periodo}`}
+            className="flex min-h-11 items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2 text-sm text-red-300 transition-colors hover:bg-red-500/15"
+          >
+            <CircleAlert className="size-4 shrink-0 text-red-400" aria-hidden />
+            <span className="flex-1">
+              {vencidos === 1 ? "1 gasto vencido" : `${vencidos} gastos vencidos`} en este mes. Regístralos en Pagos.
+            </span>
+          </Link>
+        )}
+        {movimientos.length === 0 ? (
+          <Vacio>No hay movimientos en este mes.</Vacio>
+        ) : (
+          <div className="space-y-4">
+            {[...porDia.entries()].map(([dia, lista]) => (
+              <section key={dia} aria-label={dia === hoy ? "Hoy" : fechaCorta(dia)}>
+                <h2 className="mb-1.5 px-1 text-xs font-semibold tracking-wide text-tenue uppercase">{dia === hoy ? "Hoy" : fechaCorta(dia)}</h2>
+                <Tarjeta className="divide-y divide-borde overflow-hidden p-0 lg:p-0">
+                  {lista.map(({ m, cuotas }) => (
+                    <FilaMovimiento
+                      key={m.id}
+                      m={m}
+                      hoy={hoy}
+                      cuotas={cuotas}
+                      categoria={catPorId.get(m.categoria_id)}
+                      metodo={m.metodo_pago_id ? metPorId.get(m.metodo_pago_id) : undefined}
+                    />
+                  ))}
+                </Tarjeta>
+              </section>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

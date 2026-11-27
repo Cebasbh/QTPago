@@ -20,7 +20,13 @@ export function FilaMovimiento({
 }) {
   const est = estadoEfectivo(m, hoy);
   return (
-    <Link href={`/movimientos/${m.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-superficie-2">
+    <Link
+      href={`/movimientos/${m.id}`}
+      className={cx(
+        "flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-superficie-2",
+        est === "vencido" && "bg-red-500/[0.04] shadow-[inset_3px_0_0_var(--color-red-500)]",
+      )}
+    >
       <Punto color={categoria?.color ?? "#94a3b8"} />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{m.descripcion || categoria?.nombre || "Movimiento"}</p>
