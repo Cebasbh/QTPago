@@ -459,4 +459,35 @@ describe("Presentación del resumen", () => {
     expect(incluyeHoy).toContain(">Ver</button></form>");
     expect(ocupaLaFila(incluyeHoy)).toBe(true);
   });
+
+  it("cada mes o año de la tabla se toca en un área de 44 × 44 px que cubre toda su celda, también las fechas de un rango", async () => {
+    const celdas = (html: string, titulo: string) =>
+      [...tarjeta(html, titulo).matchAll(/<th\b[^>]*scope="row"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1]);
+    const todas = [
+      ...celdas(await pintar("2026"), "Mes a mes"),
+      ...celdas(await pintar({ desde: "2026-10-15", hasta: "2026-11-18" }), "Mes a mes"),
+      ...celdas(await pintar("todo"), "Año a año"),
+    ];
+    expect(todas).toHaveLength(15);
+    for (const celda of todas) {
+      // La celda es un bloque de al menos 44 × 44 px y el enlace lo cubre entero.
+      expect(celda).toMatch(/^<div\b[^>]*>[\s\S]*<\/div>$/);
+      expect(clases(celda)).toEqual(expect.arrayContaining(["relative", "min-h-11", "min-w-11"]));
+      expect(clases(celda.match(/<a\b[^>]*>/)?.[0] ?? "")).toEqual(expect.arrayContaining(["after:absolute", "after:inset-0"]));
+    }
+    expect(todas[12]).toMatch(/>Octubre 2026<\/span><\/a><span\b[^>]*>del 15 al 31<\/span><\/div>$/);
+  });
+
+  it("en un celular de 320 px caben las cuatro columnas de la tabla: hasta los 360 px, letra de 11 px y 4 px entre columnas", async () => {
+    const tabla = tarjeta(await pintar("2026"), "Mes a mes");
+    expect(clases(tabla.match(/<table\b[^>]*>/)?.[0] ?? "")).toEqual(expect.arrayContaining(["text-[11px]", "min-[360px]:text-xs"]));
+    expect(clases(tabla.match(/<thead><tr\b[^>]*>/)?.[0] ?? "")).toEqual(expect.arrayContaining(["text-[11px]", "min-[360px]:text-xs"]));
+    const filas = [...tabla.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/g)].map((tr) => tr[1].match(/<t[hd]\b[^>]*>/g) ?? []);
+    expect(filas).toHaveLength(13);
+    for (const [primera = "", ...montos] of filas) {
+      expect(clases(primera)).toEqual(expect.arrayContaining(["pr-1", "min-[360px]:pr-2"]));
+      expect(montos).toHaveLength(3);
+      for (const celda of montos) expect(clases(celda)).toEqual(expect.arrayContaining(["pl-1", "min-[360px]:pl-2"]));
+    }
+  });
 });
