@@ -45,6 +45,56 @@ describe("Movimiento de las pantallas de acceso, Mi cuenta y la configuración",
   });
 });
 
+describe("Movimiento del resumen", () => {
+  const cuadros = (nombre: string) => {
+    const desde = css.match(new RegExp(`@keyframes ${nombre}\\s*\\{\\s*from\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+    return [...desde.matchAll(/([a-z-]+)\s*:/g)].map((m) => m[1]).sort();
+  };
+
+  it("el calendario de meses y las barras de los gastos solo se mueven si el sistema no pidió reducir el movimiento", () => {
+    const [antes, despues] = css.split(MOVIMIENTO);
+    for (const clase of [".emergente", ".barra"]) {
+      expect(antes).not.toContain(`${clase} `);
+      expect(despues).toContain(`${clase} {`);
+    }
+  });
+
+  it("el calendario baja con opacity y transform, y las barras se llenan y cambian de medida solo con transform, sin tocar su ancho", () => {
+    expect(cuadros("desplegar")).toEqual(["opacity", "transform"]);
+    expect(cuadros("llenar")).toEqual(["transform"]);
+    expect(regla("\\.barra")).toMatch(/transition:\s*transform\b/);
+    expect(regla("\\.barra")).not.toMatch(/width/);
+  });
+
+  it("las páginas del calendario de días entran desde un lado o acercándose, con opacity y transform, y solo si el sistema no pidió reducir el movimiento", () => {
+    const [antes, despues] = css.split(MOVIMIENTO);
+    expect(antes).not.toContain(".pagina-calendario");
+    for (const lado of ["derecha", "izquierda", "vista"]) expect(despues).toContain(`.pagina-calendario[data-desde="${lado}"] {`);
+    expect(cuadros("pasar-pagina")).toEqual(["opacity", "transform"]);
+    expect(cuadros("cambiar-vista")).toEqual(["opacity", "transform"]);
+  });
+});
+
+describe("Menú lateral en el celular", () => {
+  const [antes, despues] = css.split(MOVIMIENTO);
+
+  it("entra y sale deslizándose solo si el sistema no pidió reducir el movimiento, y se mueve con translate", () => {
+    expect(antes).not.toMatch(/\.menu-lateral[^{]*\{[^}]*(translate|transition)/);
+    const cerrado = despues.match(/\.menu-lateral\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(cerrado).toMatch(/translate:\s*-100%/);
+    expect(cerrado).toMatch(/transition:\s*translate\b/);
+    expect(cerrado).not.toMatch(/\b(left|width|margin)\b/);
+    expect(despues).toMatch(/\.menu-lateral:popover-open\s*\{\s*translate:\s*0;/);
+    // El punto de partida al abrirse: sin él, el menú aparecería ya en su sitio, sin deslizarse.
+    expect(despues).toMatch(/@starting-style\s*\{\s*\.menu-lateral:popover-open\s*\{\s*translate:\s*-100%/);
+  });
+
+  it("mientras está abierto, la página de atrás no se desplaza; donde el navegador no sabe abrirlo, no tapa la pantalla", () => {
+    expect(antes).toMatch(/html:has\(\.menu-lateral:popover-open\)\s*\{\s*overflow:\s*hidden/);
+    expect(antes).toMatch(/@supports not selector\(:popover-open\)\s*\{\s*\.menu-lateral\s*\{\s*display:\s*none/);
+  });
+});
+
 describe("Colores del sistema en el celular", () => {
   it("la barra de estado, el arranque de la app instalada y el fondo usan el mismo color, en tema oscuro y hasta los bordes", () => {
     const fondo = css.match(/--color-fondo:\s*(#[0-9a-f]{6})/)?.[1];

@@ -4,10 +4,13 @@ import Link, { useLinkStatus } from "next/link";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { nombrePeriodo, sumarPeriodo, type Periodo } from "@/lib/fechas";
 
-/** Flecha que muestra un spinner mientras su navegación está en curso. */
-function Flecha({ direccion }: { direccion: "anterior" | "siguiente" }) {
+/**
+ * Flecha que muestra un spinner mientras su navegación está en curso. Con `data-cargando`, la pantalla que lo pida
+ * atenúa su contenido mientras tanto (globals.css).
+ */
+export function Flecha({ direccion }: { direccion: "anterior" | "siguiente" }) {
   const { pending } = useLinkStatus();
-  if (pending) return <Loader2 className="size-5 animate-spin" aria-hidden />;
+  if (pending) return <Loader2 data-cargando className="size-5 animate-spin" aria-hidden />;
   return direccion === "anterior" ? <ChevronLeft className="size-5" /> : <ChevronRight className="size-5" />;
 }
 

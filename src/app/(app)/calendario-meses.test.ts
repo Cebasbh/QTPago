@@ -1,12 +1,19 @@
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CalendarioMeses, PanelMeses } from "./calendario-meses";
 
+// El estado de la navegación se simula: en reposo o con el resumen del mes elegido todavía en camino.
+const navegacion = vi.hoisted(() => ({ pending: false }));
 vi.mock("next/link", () => ({
   default: ({ href, className, children, ...resto }: { href: string; className?: string; children: ReactNode; "aria-label"?: string; "aria-current"?: string }) =>
     createElement("a", { href, className, "aria-label": resto["aria-label"], "aria-current": resto["aria-current"] }, children),
+  useLinkStatus: () => ({ pending: navegacion.pending }),
 }));
+
+beforeEach(() => {
+  navegacion.pending = false;
+});
 
 const enlaces = (html: string) =>
   [...html.matchAll(/<a\b([^>]*)>/g)].map((a) => ({
@@ -38,5 +45,18 @@ describe("Calendario de meses del resumen", () => {
     expect(boton).toContain('aria-expanded="false"');
     expect(boton).toMatch(/\bsize-11\b/);
     expect(html).not.toContain("/?p=");
+  });
+
+  it("mientras llega el resumen del mes tocado, su casilla gira un indicador en lugar del nombre y conserva cómo se lee en voz alta", () => {
+    const pintar = () => renderToStaticMarkup(createElement(PanelMeses, { anio: 2026, mes: "2026-10", mesHoy: "2026-11" }));
+    const enReposo = pintar();
+    expect(enReposo).toContain(">Ene</a>");
+    expect(enReposo).not.toContain("data-cargando");
+    navegacion.pending = true;
+    const cargando = pintar();
+    const enero = cargando.match(/<a\b[^>]*aria-label="Enero 2026"[^>]*>(<svg\b[^>]*>)/)?.[1] ?? "";
+    expect(enero).toContain('data-cargando="true"');
+    expect(enero).toContain('aria-hidden="true"');
+    expect(cargando).not.toContain(">Ene</a>");
   });
 });

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { AlertTriangle, ChevronRight, Plus } from "lucide-react";
+import { AlertTriangle, Plus } from "lucide-react";
+import { FlechaFila } from "@/components/cliente";
 import { FilaMovimiento } from "@/components/fila-movimiento";
 import { EnlaceBoton, Tarjeta, TituloSeccion, Vacio, cx } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMetodos, obtenerPerfil } from "@/lib/datos";
@@ -45,13 +46,14 @@ const SIN_GASTOS = {
   todo: "Sin gastos registrados en este periodo.",
 } as const;
 
-/** Una cifra del balance: su nombre, el monto y, debajo, a qué día corresponde. El monto no se parte: un negativo se
- *  cortaba después del signo en una tarjeta de 320 px; bajo 360 px va en 14 px para que quepa. */
+/** Una cifra del balance: su nombre, el monto y, debajo, a qué día corresponde. Las cuatro van en una franja dentro de
+ *  la tarjeta, separadas por líneas, no en cajas propias. El monto no se parte: un negativo se cortaba después del
+ *  signo en una tarjeta de 320 px; bajo 360 px va en 14 px para que quepa. */
 function Cifra({ etiqueta, monto, moneda, nota, className }: { etiqueta: string; monto: number; moneda: string; nota?: string | null; className?: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-borde bg-superficie-2/70 p-3">
+    <div className="min-w-0 sm:px-4 sm:first:pl-0 sm:last:pr-0">
       <p className="text-xs text-tenue">{etiqueta}</p>
-      <p className={cx("text-sm font-semibold whitespace-nowrap num min-[360px]:text-base sm:text-lg", className)}>{dinero(monto, moneda)}</p>
+      <p className={cx("mt-0.5 text-sm font-semibold whitespace-nowrap num min-[360px]:text-base sm:text-lg", className)}>{dinero(monto, moneda)}</p>
       {nota && <p className="mt-0.5 text-xs text-tenue">{nota}</p>}
     </div>
   );
@@ -96,7 +98,9 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
   const mesMovimientos = periodo.mes ?? (ultimos[0] ? periodoDe(ultimos[0].fecha) : periodoDe(hoy));
 
   return (
-    <>
+    // «animada»: mientras llega otro periodo (gira la flecha que se tocó o late su pestaña), las tarjetas se atenúan.
+    // En el celular el final deja sitio al botón flotante de registrar.
+    <div className="animada max-lg:pb-6">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight lg:text-2xl">Resumen</h1>
@@ -112,15 +116,15 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
       <SelectorResumen periodo={periodo} enlaces={enlaces} hoy={hoy} historial={historial} />
 
       {/* grid-cols-1 (minmax(0, 1fr)): una tarjeta con texto largo, como los últimos movimientos, ya no ensancha la columna
-          más allá de la pantalla en el celular. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Balance del periodo, con su saldo anterior y su saldo al cierre */}
-        <Tarjeta className="relative overflow-hidden border-marca-100 bg-gradient-to-br from-marca-50 via-superficie to-superficie lg:col-span-2">
-          <div className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-marca-700/10 blur-3xl" aria-hidden />
+          más allá de la pantalla en el celular. «entrada»: al llegar, las tarjetas suben y aparecen una tras otra. */}
+      <div className="entrada grid grid-cols-1 gap-4 lg:grid-cols-3">
+        {/* Balance del periodo: la cifra principal de la pantalla y, debajo, de dónde sale (saldo anterior, ingresos,
+            gastos y saldo al cierre) */}
+        <Tarjeta className="lg:col-span-2">
           <p className="text-sm text-tenue">{BALANCE[periodo.vista]}</p>
           <p className={cx("mt-1 text-3xl font-bold tracking-tight num sm:text-4xl", balance < 0 && "text-red-400")}>{dinero(balance, moneda)}</p>
           <p className="mt-1 text-xs text-tenue">{periodo.titulo}</p>
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-4 border-t border-borde pt-4 sm:grid-cols-4 sm:gap-0 sm:divide-x sm:divide-borde">
             <Cifra etiqueta="Saldo anterior" monto={resumen.saldoAnterior} moneda={moneda} nota={notaAnterior} className={cx(resumen.saldoAnterior < 0 && "text-red-400")} />
             <Cifra etiqueta="Ingresos" monto={ingresos} moneda={moneda} className="text-emerald-400" />
             <Cifra etiqueta="Gastos" monto={gastos} moneda={moneda} />
@@ -129,12 +133,10 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
         </Tarjeta>
 
         {/* Saldo actual: todo lo registrado hasta hoy, sea cual sea el periodo */}
-        <Tarjeta className="flex flex-col">
+        <Tarjeta>
           <p className="text-sm text-tenue">Saldo actual</p>
-          <p className={cx("mt-1 text-3xl font-bold tracking-tight num", resumen.saldoActual < 0 && "text-red-400")}>{dinero(resumen.saldoActual, moneda)}</p>
-          <p className="mt-3 text-xs leading-relaxed text-tenue">
-            {`Todo lo que entró menos todo lo que salió, desde tu primer movimiento hasta hoy (${fechaCorta(hoy)}). No cambia al cambiar el periodo.`}
-          </p>
+          <p className={cx("mt-1 text-2xl font-bold tracking-tight num sm:text-3xl", resumen.saldoActual < 0 && "text-red-400")}>{dinero(resumen.saldoActual, moneda)}</p>
+          <p className="mt-1 text-xs text-tenue">{`Hasta hoy, ${fechaCorta(hoy)}`}</p>
         </Tarjeta>
 
         {tabla && <TablaPeriodo tabla={tabla} moneda={moneda} />}
@@ -148,18 +150,15 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           )}
         </ResumenGastos>
 
-        {/* Acciones, pagos y tarjetas */}
+        {/* Pagos y tarjetas: cada tarjeta lleva a su pantalla y su flecha avisa mientras esta carga */}
         <div className="flex flex-col gap-4">
-          <EnlaceBoton href="/movimientos/nuevo" className="w-full py-3 lg:hidden">
-            <Plus className="size-4" /> Nuevo movimiento
-          </EnlaceBoton>
-          <Link href={`/pagos?p=${mesPanel}`} className="group block">
+          <Link href={`/pagos?p=${mesPanel}`} className="group block transition-transform duration-150 active:scale-[0.99]">
             <Tarjeta className={cx("flex h-full flex-col transition-colors group-hover:border-borde-2", nVencidos > 0 && "border-red-500/30")}>
               <div className="flex items-center justify-between">
                 <p className="text-sm text-tenue">Por pagar este mes</p>
                 {nVencidos > 0 && <AlertTriangle className="size-4 text-red-400" aria-hidden />}
               </div>
-              <p className="mt-1 text-3xl font-bold tracking-tight num">{dinero(panel.totales.porPagar, moneda)}</p>
+              <p className="mt-1 text-2xl font-bold tracking-tight num sm:text-3xl">{dinero(panel.totales.porPagar, moneda)}</p>
               <div className="mt-3 space-y-1 text-sm">
                 <p className="flex justify-between">
                   <span className="text-tenue">Vencidos</span>
@@ -172,18 +171,18 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
                   <span className="text-amber-400 num">{dinero(panel.totales.proximo, moneda)}</span>
                 </p>
               </div>
-              <span className="mt-auto flex items-center pt-4 text-sm font-semibold text-marca-600">
-                Ver pagos <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+              <span className="mt-auto flex items-center justify-between pt-4 text-sm font-semibold text-marca-600">
+                Ver pagos <FlechaFila />
               </span>
             </Tarjeta>
           </Link>
-          <Link href="/tarjetas" className="group block">
-            <Tarjeta className="flex items-center justify-between transition-colors group-hover:border-borde-2">
-              <div>
+          <Link href="/tarjetas" className="group block transition-transform duration-150 active:scale-[0.99]">
+            <Tarjeta className="flex items-center justify-between gap-3 transition-colors group-hover:border-borde-2">
+              <div className="min-w-0">
                 <p className="text-sm text-tenue">Deuda total en tarjetas</p>
-                <p className="mt-1 text-2xl font-bold num">{dinero(deudaTarjetas, moneda)}</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight num">{dinero(deudaTarjetas, moneda)}</p>
               </div>
-              <ChevronRight className="size-4 text-apagado" />
+              <FlechaFila />
             </Tarjeta>
           </Link>
         </div>
@@ -192,12 +191,15 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
         <ResumenGastos titulo="Gastos por método de pago" grupos={resumen.porMetodo} moneda={moneda} vacio={sinGastos} className="lg:col-span-2" />
         <ResumenGastos titulo="Gastos fijos y variables" grupos={resumen.fijosYVariables} moneda={moneda} vacio={sinGastos} />
 
-        {/* Últimos movimientos */}
-        <Tarjeta className="p-0 lg:col-span-3 lg:p-0">
+        {/* Últimos movimientos. La tarjeta va sin relleno para que las filas lleguen de borde a borde; «p-0!» porque un
+            p-0 a secas no le gana al relleno propio de Tarjeta. overflow-hidden: la última fila no pinta su fondo fuera
+            de las esquinas redondeadas. */}
+        <Tarjeta className="overflow-hidden p-0! lg:col-span-3">
           <div className="px-4 pt-4 lg:px-5 lg:pt-5">
             <TituloSeccion
               accion={
-                <Link href={`/movimientos?p=${mesMovimientos}`} className="text-xs font-semibold text-marca-600 hover:underline">
+                // Área táctil de 44 px de alto; los márgenes negativos dejan el título de la tarjeta donde estaba.
+                <Link href={`/movimientos?p=${mesMovimientos}`} className="-my-3 -mr-2 flex min-h-11 items-center rounded-lg px-2 text-xs font-semibold text-marca-600 hover:underline">
                   Ver todos
                 </Link>
               }
@@ -206,11 +208,12 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
             </TituloSeccion>
           </div>
           {ultimos.length === 0 ? (
-            <div className="px-4 pb-4">
+            <div className="px-4 pb-4 lg:px-5 lg:pb-5">
               <Vacio>{historial ? "No hay movimientos en este periodo." : "Registra tu primer gasto o ingreso."}</Vacio>
             </div>
           ) : (
-            <div className="divide-y divide-borde">
+            // En pantallas grandes las filas toman el mismo margen que el título de la tarjeta.
+            <div className="divide-y divide-borde border-t border-borde lg:[&>a]:px-5">
               {ultimos.map((m) => (
                 <FilaMovimiento
                   key={m.id}
@@ -224,6 +227,16 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           )}
         </Tarjeta>
       </div>
-    </>
+
+      {/* Celular: registrar un movimiento es la acción principal, así que su botón flota al alcance del pulgar, por
+          encima de la zona de gestos. En pantallas grandes está arriba, junto al título. */}
+      <Link
+        href="/movimientos/nuevo"
+        aria-label="Nuevo movimiento"
+        className="brota fixed right-4 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 grid size-14 place-items-center rounded-2xl bg-marca-700 text-zinc-950 shadow-[0_10px_28px_-8px_rgb(0_0_0/0.8),inset_0_1px_0_rgb(255_255_255/0.22)] transition-[background-color,scale] duration-150 hover:bg-marca-600 active:scale-95 lg:hidden"
+      >
+        <Plus className="size-6" aria-hidden />
+      </Link>
+    </div>
   );
 }

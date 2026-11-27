@@ -26,6 +26,9 @@
   --color-marca-600: #34d399;
   --color-marca-700: #10b981;
   --color-marca-800: #059669;
+
+  /* Sombra de los paneles que se abren sobre la pantalla (calendario de meses y de días). */
+  --shadow-emergente: 0 18px 40px -12px rgb(0 0 0 / 0.75);
 }
 
 :root {
@@ -86,6 +89,11 @@ body {
 
 select.campo {
   @apply cursor-pointer;
+}
+
+/* Un campo con su panel abierto (la fecha con su calendario) queda resaltado como con el foco. */
+.campo[data-abierto] {
+  @apply border-marca-700 ring-4 ring-marca-700/20;
 }
 
 select.campo option {
@@ -239,13 +247,49 @@ select.lista-desplegable option {
   }
 }
 
+/*
+ * Tabla más ancha que su tarjeta (montos largos en un celular angosto): se desplaza dentro de ella y una sombra en el
+ * borde avisa de que hay más hacia ese lado; al llegar al final, la sombra de ese lado desaparece. Son fondos del
+ * propio contenedor (dos tapas que viajan con el contenido y dos sombras fijas): sin JavaScript ni cálculos al desplazar.
+ */
+.desliza {
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--color-superficie) 40%, transparent) left / 2rem 100% no-repeat local,
+    linear-gradient(to left, var(--color-superficie) 40%, transparent) right / 2rem 100% no-repeat local,
+    linear-gradient(to right, rgb(0 0 0 / 0.5), transparent) left / 0.75rem 100% no-repeat scroll,
+    linear-gradient(to left, rgb(0 0 0 / 0.5), transparent) right / 0.75rem 100% no-repeat scroll;
+}
+
+/*
+ * Menú lateral en el celular (pantallas de menos de 64rem, donde deja de ser la barra fija). Mientras está abierto, la
+ * página de atrás no se desplaza. Un navegador que no conoce los «popover» lo dejaría siempre a la vista, tapando la
+ * pantalla: ahí se oculta, y se navega con el logo, la foto y los enlaces de cada pantalla.
+ */
+@media (width < 64rem) {
+  /* Arrastrar desde el borde izquierdo saca el menú: sin esto, Chrome toma ese gesto como «volver a la página anterior». */
+  html {
+    overscroll-behavior-x: none;
+  }
+
+  html:has(.menu-lateral:popover-open) {
+    overflow: hidden;
+  }
+
+  @supports not selector(:popover-open) {
+    .menu-lateral {
+      display: none;
+    }
+  }
+}
+
 /* Desplegables hechos con <details>: sin el triángulo del navegador. */
 summary::-webkit-details-marker {
   display: none;
 }
 
 /*
- * Movimiento de las pantallas de acceso, Mi cuenta y la configuración.
+ * Movimiento de las pantallas de acceso, Mi cuenta, la configuración y el resumen.
  * Solo se animan opacity y transform, que el navegador resuelve sin volver a calcular la página; la excepción es el
  * alto de los desplegables. Todo va dentro de prefers-reduced-motion: no-preference: quien pidió menos movimiento
  * ve las pantallas completas desde el primer momento. Es solo CSS, así que también funciona sin JavaScript.
@@ -261,6 +305,33 @@ summary::-webkit-details-marker {
   from {
     opacity: 0;
     transform: scale(0.6);
+  }
+}
+
+@keyframes desplegar {
+  from {
+    opacity: 0;
+    transform: translateY(-0.375rem);
+  }
+}
+
+@keyframes llenar {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes pasar-pagina {
+  from {
+    opacity: 0;
+    transform: translateX(var(--desde));
+  }
+}
+
+@keyframes cambiar-vista {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
   }
 }
 
@@ -306,6 +377,80 @@ summary::-webkit-details-marker {
   .animada:has([data-cargando]) .entrada {
     opacity: 0.6;
     transition: opacity 0.2s ease 0.15s;
+  }
+
+  /* Resumen: el calendario de meses baja desde su botón en lugar de aparecer de golpe. */
+  .emergente {
+    animation: desplegar 0.16s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /*
+   * Calendario de días: al pasar de página (con las flechas o deslizando) la nueva entra desde el lado hacia el que
+   * se avanza, y al cambiar entre días, meses, años y décadas, se acerca.
+   */
+  .pagina-calendario[data-desde="derecha"] {
+    --desde: 1.5rem;
+    animation: pasar-pagina 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pagina-calendario[data-desde="izquierda"] {
+    --desde: -1.5rem;
+    animation: pasar-pagina 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pagina-calendario[data-desde="vista"] {
+    animation: cambiar-vista 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /*
+   * Resumen: las barras de los gastos se llenan al llegar y, al cambiar de periodo, se deslizan hasta su nueva
+   * medida. La barra mide siempre lo mismo que su riel y se desplaza dentro de él: no cambia de ancho, así que
+   * el navegador no vuelve a calcular la página.
+   */
+  .barra {
+    animation: llenar 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.15s backwards;
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /*
+   * Celular: el menú lateral entra desde la izquierda y vuelve a esconderse ahí, mientras el fondo se oscurece.
+   * `@starting-style` da el punto de partida al abrirse, y `allow-discrete` lo mantiene pintado hasta que termina
+   * de salir. Solo se mueve con `translate`.
+   */
+  @media (width < 64rem) {
+    .menu-lateral {
+      translate: -100%;
+      transition:
+        translate 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+        overlay 0.26s allow-discrete,
+        display 0.26s allow-discrete;
+    }
+
+    .menu-lateral:popover-open {
+      translate: 0;
+    }
+
+    .menu-lateral::backdrop {
+      opacity: 0;
+      transition:
+        opacity 0.26s ease,
+        overlay 0.26s allow-discrete,
+        display 0.26s allow-discrete;
+    }
+
+    .menu-lateral:popover-open::backdrop {
+      opacity: 1;
+    }
+
+    @starting-style {
+      .menu-lateral:popover-open {
+        translate: -100%;
+      }
+
+      .menu-lateral:popover-open::backdrop {
+        opacity: 0;
+      }
+    }
   }
 
   /*

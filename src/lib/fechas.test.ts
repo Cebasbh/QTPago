@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  diaSemana,
   diferenciaDias,
   esFechaValida,
   esPeriodoValido,
   fechaEnPeriodo,
+  fechaLarga,
+  formatearFechaTecleada,
   hoyLima,
+  leerFechaTecleada,
   nombrePeriodo,
   primeraFechaPago,
+  semanasDelMes,
   sumarDias,
   sumarMeses,
   sumarPeriodo,
@@ -40,6 +45,62 @@ describe("aritmética de fechas", () => {
   });
   it("nombra el periodo en español", () => {
     expect(nombrePeriodo("2026-10")).toBe("Octubre 2026");
+  });
+});
+
+describe("calendario de un mes", () => {
+  it("sabe qué día de la semana cae una fecha y cómo se lee", () => {
+    expect(diaSemana("2026-11-01")).toBe(0); // domingo
+    expect(diaSemana("2026-11-26")).toBe(4); // jueves
+    expect(diaSemana("2028-02-29")).toBe(2); // martes de un año bisiesto
+    expect(fechaLarga("2026-09-05")).toBe("5 de setiembre de 2026");
+  });
+
+  it("arma las semanas de domingo a sábado y deja vacías las casillas de fuera del mes", () => {
+    // Febrero de 2026 empieza en domingo y tiene 28 días: cuatro semanas justas.
+    const febrero = semanasDelMes("2026-02");
+    expect(febrero).toHaveLength(4);
+    expect(febrero[0]).toEqual(["2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04", "2026-02-05", "2026-02-06", "2026-02-07"]);
+    expect(febrero.flat()).not.toContain(null);
+    // Octubre de 2026 empieza en jueves y termina en sábado: cinco semanas.
+    const octubre = semanasDelMes("2026-10");
+    expect(octubre).toHaveLength(5);
+    expect(octubre[0]).toEqual([null, null, null, null, "2026-10-01", "2026-10-02", "2026-10-03"]);
+    expect(octubre[4].at(-1)).toBe("2026-10-31");
+    // Agosto de 2026 empieza en sábado: necesita seis semanas, y la última solo tiene dos días.
+    const agosto = semanasDelMes("2026-08");
+    expect(agosto).toHaveLength(6);
+    expect(agosto[0]).toEqual([null, null, null, null, null, null, "2026-08-01"]);
+    expect(agosto[5]).toEqual(["2026-08-30", "2026-08-31", null, null, null, null, null]);
+    for (const mes of [febrero, octubre, agosto]) expect(mes.every((semana) => semana.length === 7)).toBe(true);
+  });
+});
+
+describe("fecha escrita a mano", () => {
+  it("se lee como día, mes y año, con una o dos cifras y con barra, guion, punto, espacio o todo seguido", () => {
+    for (const texto of ["15/10/2026", "15-10-2026", "15.10.2026", "15 10 2026", "15102026", " 15/10/2026 "]) expect(leerFechaTecleada(texto)).toBe("2026-10-15");
+    expect(leerFechaTecleada("1/7/2026")).toBe("2026-07-01");
+    expect(leerFechaTecleada("29/02/2028")).toBe("2028-02-29");
+  });
+
+  it("no es una fecha si está a medias, si el día no existe o si el año no lleva sus cuatro cifras", () => {
+    for (const texto of ["", "15/10", "15/10/20", "15/10/26", "31/02/2026", "29/02/2026", "00/10/2026", "15/13/2026", "2026-10-15", "1572026", "hoy"]) {
+      expect(leerFechaTecleada(texto)).toBeNull();
+    }
+  });
+
+  it("al teclear solo números, las barras se ponen solas", () => {
+    expect(["1", "15", "151", "1510", "15102", "15102026"].map(formatearFechaTecleada)).toEqual(["1", "15/", "15/1", "15/10/", "15/10/2", "15/10/2026"]);
+    // Lo que sobra tras el año se descarta, y lo que no es cifra ni separador no cuenta.
+    expect(formatearFechaTecleada("151020269")).toBe("15/10/2026");
+    expect(formatearFechaTecleada("15a10b2026")).toBe("15/10/2026");
+  });
+
+  it("un separador escrito tras una sola cifra completa el día o el mes con un cero", () => {
+    expect(formatearFechaTecleada("1/")).toBe("01/");
+    expect(formatearFechaTecleada("1/7/2026")).toBe("01/07/2026");
+    expect(formatearFechaTecleada("15//")).toBe("15/");
+    expect(leerFechaTecleada(formatearFechaTecleada("1-7-2026"))).toBe("2026-07-01");
   });
 });
 

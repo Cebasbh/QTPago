@@ -2,6 +2,9 @@ import { Punto, Tarjeta, TituloSeccion, Vacio, cx } from "@/components/ui";
 import { dinero } from "@/lib/formato";
 import type { GrupoGasto } from "@/lib/resumen-mensual";
 
+/** Cuánto se corre la barra de un grupo, en % de su riel: 0 la deja llena (el grupo mayor) y −100 la esconde. */
+const desplazamiento = (total: number, mayor: number) => (mayor > 0 ? Math.round((total / mayor - 1) * 10000) / 100 : -100);
+
 /**
  * Tarjeta de un resumen de gastos del periodo. Cada grupo muestra su nombre, su monto y su porcentaje escritos; la
  * barra y el color solo acompañan, así que la información no depende del color.
@@ -40,8 +43,10 @@ export function ResumenGastos({
                 <span className="font-medium whitespace-nowrap num">{dinero(g.total, moneda)}</span>
                 <span className="w-9 shrink-0 text-right text-xs text-tenue num">{`${g.porcentaje}%`}</span>
               </div>
+              {/* La barra mide lo mismo que su riel y se corre hacia la izquierda lo que le falta: su parte visible es la
+                  proporción frente al grupo mayor. Así, al cambiar de periodo se desliza sin cambiar de ancho (globals.css). */}
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-superficie-3" aria-hidden>
-                <div className="h-full rounded-full" style={{ width: `${mayor ? (g.total / mayor) * 100 : 0}%`, backgroundColor: g.color }} />
+                <div className="barra h-full rounded-full" style={{ transform: `translateX(${desplazamiento(g.total, mayor)}%)`, backgroundColor: g.color }} />
               </div>
             </li>
           ))}

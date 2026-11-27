@@ -142,3 +142,64 @@ export function fechaDiaMes(fecha: FechaISO): string {
   const { m, d } = partes(fecha);
   return `${d} ${MESES[m - 1].slice(0, 3)}`;
 }
+
+/** «15 de octubre de 2026»: la fecha como se lee en voz alta. */
+export function fechaLarga(fecha: FechaISO): string {
+  const { y, m, d } = partes(fecha);
+  return `${d} de ${MESES[m - 1]} de ${y}`;
+}
+
+/**
+ * Fecha escrita a mano como «día/mes/año». El día y el mes pueden ir con una o dos cifras, separados por barra, guion,
+ * punto o espacio; también valen las ocho cifras seguidas («15102026»). El año va siempre con cuatro cifras.
+ * Devuelve null si lo escrito no es un día del calendario.
+ */
+export function leerFechaTecleada(texto: string): FechaISO | null {
+  const limpio = texto.trim();
+  const r = /^(\d{1,2})[/\-. ](\d{1,2})[/\-. ](\d{4})$/.exec(limpio) ?? /^(\d{2})(\d{2})(\d{4})$/.exec(limpio);
+  if (!r) return null;
+  const fecha = aISO(Number(r[3]), Number(r[2]), Number(r[1]));
+  return esFechaValida(fecha) ? fecha : null;
+}
+
+/**
+ * Da forma de fecha a lo que se va tecleando: deja solo las cifras y pone las barras («15102026» → «15/10/2026»),
+ * para escribir con el teclado numérico del celular, que no trae la barra. Un separador escrito tras una sola cifra
+ * completa el día o el mes con un cero («1/7/2026» → «01/07/2026»).
+ */
+export function formatearFechaTecleada(texto: string): string {
+  const grupos = [""];
+  for (const c of texto) {
+    const ultimo = grupos.length - 1;
+    if (c >= "0" && c <= "9") {
+      if (grupos[ultimo].length < (ultimo < 2 ? 2 : 4)) grupos[ultimo] += c;
+      else if (ultimo < 2) grupos.push(c);
+    } else if (ultimo < 2 && grupos[ultimo]) {
+      grupos[ultimo] = grupos[ultimo].padStart(2, "0");
+      grupos.push("");
+    }
+  }
+  // Con el día o el mes completos, la barra que sigue se pone sola.
+  if (grupos.length < 3 && grupos[grupos.length - 1].length === 2) grupos.push("");
+  return grupos.join("/");
+}
+
+/** Día de la semana de una fecha: 0 es domingo y 6 es sábado. */
+export function diaSemana(fecha: FechaISO): number {
+  const { y, m, d } = partes(fecha);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/**
+ * Las semanas de un mes para pintar un calendario: filas de 7 casillas, de domingo a sábado (como los calendarios
+ * de Perú). Las casillas de antes del día 1 y de después del último día van vacías (null).
+ */
+export function semanasDelMes(periodo: Periodo): (FechaISO | null)[][] {
+  const [y, m] = periodo.split("-").map(Number);
+  const casillas: (FechaISO | null)[] = [
+    ...Array.from({ length: diaSemana(aISO(y, m, 1)) }, () => null),
+    ...Array.from({ length: diasDelMes(y, m) }, (_, i) => aISO(y, m, i + 1)),
+  ];
+  while (casillas.length % 7) casillas.push(null);
+  return Array.from({ length: casillas.length / 7 }, (_, i) => casillas.slice(i * 7, i * 7 + 7));
+}

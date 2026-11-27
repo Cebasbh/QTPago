@@ -413,3 +413,50 @@ describe("Selector de periodo", () => {
     expect(h.api.paneles.at(-1)).toBe("2025-03");
   });
 });
+
+describe("Presentación del resumen", () => {
+  const clases = (etiqueta: string) => etiqueta.match(/class="([^"]*)"/)?.[1].split(" ") ?? [];
+
+  it("las tarjetas entran al llegar y la pantalla puede atenuarse mientras carga otro periodo", async () => {
+    const html = await pintar("2026-11");
+    expect(html).toMatch(/^<div class="animada /);
+    expect(html).toMatch(/<div class="entrada grid /);
+  });
+
+  it("el saldo actual dice hasta qué día llega en una sola línea, sea cual sea el periodo", async () => {
+    for (const p of ["2026-11", "2025", "todo"]) {
+      const html = await pintar(p);
+      expect(html.match(/>Saldo actual<\/p><p\b[^>]*>[^<]*<\/p><p\b[^>]*>([^<]*)<\/p><\/section>/)?.[1]).toBe("Hasta hoy, 26/11/2026");
+    }
+  });
+
+  it("cada barra de gastos se desliza dentro de su riel, sin cambiar de ancho: la del grupo mayor queda llena y las demás en proporción", async () => {
+    const barras = [...tarjeta(await pintar("2026-11"), "Gastos por categoría").matchAll(/<div class="barra [^"]*" style="([^"]*)"/g)].map((b) => b[1]);
+    // Vivienda 900 (la mayor), Alimentación 255.30, Educación 140, Transporte 60 y Entretenimiento 44.90.
+    expect(barras.map((estilo) => estilo.match(/transform:translateX\(([-\d.]+)%\)/)?.[1])).toEqual(["0", "-71.63", "-84.44", "-93.33", "-95.01"]);
+    for (const estilo of barras) expect(estilo).not.toContain("width");
+  });
+
+  it("registrar un movimiento está siempre a mano: junto al título en pantallas grandes y en un botón flotante con nombre en el celular", async () => {
+    const html = await pintar("2026-11");
+    const enlaces = html.match(/<a\b[^>]*href="\/movimientos\/nuevo"[^>]*>/g) ?? [];
+    expect(enlaces).toHaveLength(2);
+    const [arriba = "", flotante = ""] = enlaces;
+    expect(clases(arriba)).toContain("max-lg:hidden");
+    expect(flotante).toContain('aria-label="Nuevo movimiento"');
+    expect(clases(flotante)).toEqual(expect.arrayContaining(["fixed", "lg:hidden", "size-14"]));
+    // Queda por encima de la zona de gestos del celular.
+    expect(flotante).toContain("env(safe-area-inset-bottom)");
+  });
+
+  it("en el rango, Hoy comparte fila con Ver dentro del formulario; sin Hoy, Ver ocupa toda la fila en el celular", async () => {
+    const boton = (html: string) => html.match(/<button\b[^>]*>(?=Ver<\/button>)/)?.[0] ?? "";
+    const ocupaLaFila = (html: string) => clases(boton(html)).some((c) => c.endsWith(":col-span-2"));
+    const pasado = await pintar({ desde: "2025-10-15", hasta: "2025-11-18" });
+    expect(pasado).toMatch(/>Ver<\/button><a\b[^>]*href="\/"[^>]*>Hoy<\/a><\/form>/);
+    expect(ocupaLaFila(pasado)).toBe(false);
+    const incluyeHoy = await pintar({ desde: "2026-10-15", hasta: "2026-11-30" });
+    expect(incluyeHoy).toContain(">Ver</button></form>");
+    expect(ocupaLaFila(incluyeHoy)).toBe(true);
+  });
+});
