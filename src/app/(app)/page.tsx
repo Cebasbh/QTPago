@@ -2,14 +2,39 @@ import Link from "next/link";
 import { AlertTriangle, ChevronRight, Plus } from "lucide-react";
 import { FilaMovimiento } from "@/components/fila-movimiento";
 import { SelectorPeriodo } from "@/components/selector-periodo";
-import { EnlaceBoton, Punto, Tarjeta, TituloSeccion, Vacio, cx } from "@/components/ui";
+import { EnlaceBoton, Tarjeta, TituloSeccion, Vacio, cx } from "@/components/ui";
 import { num, obtenerCategorias, obtenerMetodos, obtenerPerfil } from "@/lib/datos";
 import { deudaPorTarjeta, obtenerCuotas } from "@/lib/deuda";
-import { esPeriodoValido, hoyLima, periodoDe, rangoPeriodo } from "@/lib/fechas";
+import { esPeriodoValido, hoyLima, periodoDe, rangoPeriodo, type FechaISO } from "@/lib/fechas";
 import { dinero } from "@/lib/formato";
 import { obtenerPanelPagos } from "@/lib/pagos";
+import { resumirMes } from "@/lib/resumen-mensual";
 import { requerirUsuario } from "@/lib/supabase/server";
 import type { Movimiento } from "@/lib/tipos";
+import { ResumenGastos } from "./resumen-gastos";
+
+/** La API de Supabase entrega como máximo 1 000 filas por consulta. */
+const POR_PAGINA = 1000;
+
+/** Todos los movimientos del periodo, pedidos por páginas para que un mes con muchos movimientos no quede incompleto. */
+async function movimientosDelPeriodo(desde: FechaISO, hasta: FechaISO): Promise<Movimiento[]> {
+  const { supabase } = await requerirUsuario();
+  const movimientos: Movimiento[] = [];
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("movimientos")
+      .select("*", { count: "exact" })
+      .gte("fecha", desde)
+      .lte("fecha", hasta)
+      .order("fecha", { ascending: false })
+      .order("creado_en", { ascending: false })
+      .order("id")
+      .range(movimientos.length, movimientos.length + POR_PAGINA - 1);
+    if (error) throw error;
+    movimientos.push(...(data ?? []).map((d) => num(d as Movimiento, ["monto"])));
+    if (!data?.length || movimientos.length >= (count ?? 0)) return movimientos;
+  }
+}
 
 export default async function PaginaResumen({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   const sp = await searchParams;
@@ -17,31 +42,24 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
   const periodo = esPeriodoValido(sp.p) ? sp.p : periodoDe(hoy);
   const { desde, hasta } = rangoPeriodo(periodo);
 
-  const { supabase } = await requerirUsuario();
-  const [{ data, error }, categorias, metodos, panel, cuotasPend, perfil] = await Promise.all([
-    supabase.from("movimientos").select("*").gte("fecha", desde).lte("fecha", hasta).order("fecha", { ascending: false }).order("creado_en", { ascending: false }),
+  const [movs, categorias, metodos, panel, cuotasPend, perfil] = await Promise.all([
+    movimientosDelPeriodo(desde, hasta),
     obtenerCategorias(),
     obtenerMetodos(),
     obtenerPanelPagos(periodo, hoy),
     obtenerCuotas({ estado: "pendiente" }),
     obtenerPerfil(),
   ]);
-  if (error) throw error;
 
+  // Una sola moneda: los totales van en la de la cuenta, sin conversión.
   const moneda = perfil.moneda_codigo;
-  const movs = (data ?? []).map((d) => num(d as Movimiento, ["monto"]));
-  const enMoneda = movs.filter((m) => m.moneda_codigo === moneda);
-  const ingresos = enMoneda.filter((m) => m.tipo === "ingreso").reduce((s, m) => s + m.monto, 0);
-  const gastos = enMoneda.filter((m) => m.tipo === "gasto").reduce((s, m) => s + m.monto, 0);
-  const balance = ingresos - gastos;
+  const resumen = resumirMes(movs, moneda, categorias, metodos);
+  const { ingresos, gastos, balance } = resumen;
 
   const catPorId = new Map(categorias.map((c) => [c.id, c]));
   const metPorId = new Map(metodos.map((m) => [m.id, m]));
-  const porCategoria = [...enMoneda.filter((m) => m.tipo === "gasto").reduce((acc, m) => acc.set(m.categoria_id, (acc.get(m.categoria_id) ?? 0) + m.monto), new Map<string, number>())]
-    .sort((a, b) => b[1] - a[1]);
-  const maxCat = porCategoria[0]?.[1] ?? 0;
   const deudaTarjetas = [...deudaPorTarjeta(cuotasPend).values()].reduce((s, d) => s + d.deudaTotal, 0);
-  const otrasMonedas = movs.length - enMoneda.length;
+  const otrasMonedas = resumen.enOtraMoneda;
 
   const nVencidos = panel.totales.nVencidos;
 
@@ -56,13 +74,17 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           <div className="flex-1 sm:w-64 sm:flex-none [&>div]:mb-0">
             <SelectorPeriodo periodo={periodo} ruta="/" />
           </div>
-          <EnlaceBoton href="/movimientos/nuevo" className="hidden lg:inline-flex">
+          {/* max-lg:hidden y no «hidden lg:inline-flex»: el inline-flex del botón va después de hidden en el CSS y lo dejaba
+              visible en el celular, donde ensanchaba la fila y achicaba las flechas del mes. */}
+          <EnlaceBoton href="/movimientos/nuevo" className="max-lg:hidden">
             <Plus className="size-4" /> Nuevo movimiento
           </EnlaceBoton>
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      {/* grid-cols-1 (minmax(0, 1fr)): una tarjeta con texto largo, como los últimos movimientos, ya no ensancha la columna
+          más allá de la pantalla en el celular. */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Balance del mes */}
         <Tarjeta className="relative overflow-hidden border-marca-100 bg-gradient-to-br from-marca-50 via-superficie to-superficie lg:col-span-2">
           <div className="pointer-events-none absolute -top-16 -right-16 size-48 rounded-full bg-marca-700/10 blur-3xl" aria-hidden />
@@ -106,37 +128,14 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
           </Tarjeta>
         </Link>
 
-        {/* Categorías */}
-        <Tarjeta className="lg:col-span-2">
-          <TituloSeccion>Categorías</TituloSeccion>
-          {porCategoria.length === 0 ? (
-            <Vacio>Sin gastos registrados este mes.</Vacio>
-          ) : (
-            <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-              {porCategoria.map(([id, total]) => {
-                const c = catPorId.get(id);
-                return (
-                  <li key={id}>
-                    <div className="flex items-center gap-2 text-sm">
-                      <Punto color={c?.color ?? "#94a3b8"} />
-                      <span className="flex-1 truncate">{c?.nombre ?? "Sin categoría"}</span>
-                      <span className="font-medium num">{dinero(total, moneda)}</span>
-                      <span className="w-9 text-right text-xs text-apagado num">{gastos ? Math.round((total / gastos) * 100) : 0}%</span>
-                    </div>
-                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-superficie-3">
-                      <div className="h-full rounded-full" style={{ width: `${(total / maxCat) * 100}%`, backgroundColor: c?.color ?? "#94a3b8" }} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+        {/* Gastos por categoría */}
+        <ResumenGastos titulo="Gastos por categoría" grupos={resumen.porCategoria} moneda={moneda} dosColumnas className="lg:col-span-2">
           {otrasMonedas > 0 && (
             <p className="mt-3 text-xs text-tenue">
               {otrasMonedas} movimiento{otrasMonedas > 1 ? "s" : ""} en otra moneda no se suma{otrasMonedas > 1 ? "n" : ""} a los totales.
             </p>
           )}
-        </Tarjeta>
+        </ResumenGastos>
 
         {/* Acciones y tarjetas */}
         <div className="flex flex-col gap-4">
@@ -153,6 +152,10 @@ export default async function PaginaResumen({ searchParams }: { searchParams: Pr
             </Tarjeta>
           </Link>
         </div>
+
+        {/* Gastos por método de pago y fijos frente a variables */}
+        <ResumenGastos titulo="Gastos por método de pago" grupos={resumen.porMetodo} moneda={moneda} className="lg:col-span-2" />
+        <ResumenGastos titulo="Gastos fijos y variables" grupos={resumen.fijosYVariables} moneda={moneda} />
 
         {/* Últimos movimientos */}
         <Tarjeta className="p-0 lg:col-span-3 lg:p-0">

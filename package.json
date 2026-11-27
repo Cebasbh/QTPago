@@ -7,12 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
+    "test": "vitest run && node supabase/tests/bd.test.mjs && node e2e/hu18/caja-negra-http.mjs --si-hay-supabase",
     "test:watch": "vitest",
     "db:migrate": "node scripts/migrate.mjs",
     "test:db": "node supabase/tests/bd.test.mjs",
     "test:hu01": "node e2e/hu01/caja-negra-http.mjs",
-    "test:hu02": "node e2e/hu02/caja-negra-http.mjs"
+    "test:hu02": "node e2e/hu02/caja-negra-http.mjs",
+    "test:hu18": "node e2e/hu18/caja-negra-http.mjs"
   },
   "dependencies": {
     "@opennextjs/cloudflare": "^1.20.19",

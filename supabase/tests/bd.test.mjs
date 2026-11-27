@@ -125,6 +125,27 @@ await como(U1, async () => {
   ok(nf.estado === "auto" && nf.fp === "2026-10-03", `cobro automático vencido → 'auto' (${nf.estado})`);
 });
 
+// Resumen mensual: cuenta como gasto fijo lo que creó la generación mensual (lo reconoce por su periodo). Eliminar
+// un gasto fijo no debe borrar ni cambiar lo que ya generó, y una compra en cuotas debe ser un solo movimiento por su
+// total. Si alguno de estos casos falla, los meses ya cerrados del resumen cambiarían: avisar al resto del equipo.
+await como(U1, async () => {
+  const generados = (await q(`select count(*)::int n, count(*) filter (where periodo is null)::int sin_periodo from movimientos where gasto_fijo_id is not null`))[0];
+  ok(generados.n > 0 && generados.sin_periodo === 0, `los gastos que genera un gasto fijo llevan su periodo (${generados.n} generados)`);
+  const gf = (await q(`insert into gastos_fijos (descripcion, monto, categoria_id, dia_vencimiento, activo, fecha_inicio)
+    values ('Gimnasio', 120, $1, 5, false, '2026-09-01') returning id`, [cat]))[0].id;
+  const mov = (await q(`insert into movimientos (tipo, descripcion, monto, fecha, categoria_id, moneda_codigo, estado, fecha_pago, gasto_fijo_id, periodo)
+    values ('gasto', 'Gimnasio', 120, '2026-09-05', $1, 'PEN', 'pagado', '2026-09-05', $2, '2026-09') returning id`, [cat, gf]))[0].id;
+  await q(`delete from gastos_fijos where id = $1`, [gf]);
+  const queda = (await q(`select gasto_fijo_id, periodo, monto::text from movimientos where id = $1`, [mov]))[0];
+  ok(queda?.gasto_fijo_id === null && queda.periodo === "2026-09" && queda.monto === "120.00",
+    "al eliminar un gasto fijo, el gasto que ya generó se conserva con su periodo y su monto");
+  await q(`delete from movimientos where id = $1`, [mov]);
+  const compra = (await q(`select count(m.id)::int n, max(m.monto)::text monto, max(c.monto_total)::text total, max(c.numero_cuotas)::int cuotas
+    from compras_cuotas c join movimientos m on m.id = c.movimiento_id where c.id = $1`, [compraId]))[0];
+  ok(compra.n === 1 && compra.monto === "1200.00" && compra.total === "1200.00" && compra.cuotas === 3,
+    "una compra en 3 cuotas es un solo movimiento por su total");
+});
+
 // Aislamiento: U2 no ve ni modifica datos de U1; su RPC no toca a U1
 await como(U2, async () => {
   ok((await q(`select count(*)::int n from movimientos`))[0].n === 0, "U2 no ve movimientos de U1");
