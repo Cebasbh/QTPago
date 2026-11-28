@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CreditCard, LogOut, Repeat, Tags, Users, Wallet, type LucideIcon } from "lucide-react";
+import { CreditCard, LogOut, Repeat, Tags, Wallet, type LucideIcon } from "lucide-react";
 import { Encabezado } from "@/components/ui";
 import { BotonEnviar, FlechaFila } from "@/components/cliente";
 import { obtenerPerfil } from "@/lib/datos";
@@ -59,17 +59,6 @@ export default async function PaginaAjustes() {
           </li>
         ))}
       </ul>
-
-      <Grupo>Próximamente</Grupo>
-      <div className="mb-8 flex min-h-16 items-center gap-4 rounded-2xl border border-dashed border-borde-2 px-4 py-3 text-apagado sm:px-5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl ring-1 ring-borde">
-          <Users className="size-5" aria-hidden />
-        </span>
-        <div className="flex-1">
-          <p className="font-medium">Hogar y gastos compartidos</p>
-          <p className="text-sm">Disponible en el Release 2</p>
-        </div>
-      </div>
 
       <form action={cerrarSesion}>
         <BotonEnviar variante="peligro" className="w-full min-h-11 sm:w-auto" pendiente="Cerrando…">
